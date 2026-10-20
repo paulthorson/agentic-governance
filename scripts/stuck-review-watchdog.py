@@ -344,7 +344,15 @@ def main() -> None:
         return
 
     # ---- human-readable default path (unchanged) ----
-    issues, _ = load_issues(args)
+    issues, err = load_issues(args)
+    if err:
+        # Distinguish a failed/blocked query from a genuine empty result.
+        # Without this, a blocked query returns [] and falsely prints "All clear".
+        reason = err.get("reason", "query_failed")
+        msg = err.get("message", "")
+        print(f"WATCHDOG-BLOCKED: could not read in_review tickets ({reason}). {msg}")
+        print("Result UNKNOWN — do NOT treat as clear. Re-run with approval or fix the query.")
+        return
     if not issues:
         print("No in_review issues. All clear.")
         return

@@ -46,6 +46,20 @@ or stalled. Alerts via Discord with dedupe state. Wired into a 30-min cron.
 python3 scripts/stuck-review-watchdog.py --stale-minutes 120 --dry-run
 ```
 
+**Fail closed on an unreadable source.** `load_issues` returns `(issues, error)`
+and the human-readable path treats a non-empty `error` as *unknown*, never as
+*clear*. A blocked or failed query prints
+`WATCHDOG-BLOCKED: could not read in_review tickets (<reason>)` and exits without
+the "All clear" line, so a data-source failure can never be mistaken for a clean
+sweep. The `--json` path reports the same distinction as
+`{"status":"error","error":{"reason":...}}`.
+
+Reason codes: `approval_required`, `query_failed`, `parse_error`,
+`read_failed`, `shape_error` (per source), plus `hard_failure` and
+`no_in_review_backend` from the outer runner. Interpreter: the script uses
+`X | None` annotations, so it needs Python 3.10+ — on macOS run it with
+Homebrew's `python3.12`, not the system `python3` (3.9).
+
 ## `scripts/gen-plugin.py`
 
 Generates a new adversarial plugin from a spec (domain, prefix, agent name,
