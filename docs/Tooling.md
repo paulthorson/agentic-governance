@@ -76,6 +76,32 @@ python3 scripts/gen-plugin.py <domain> <prefix> <agent> --title. --desc. \
 
 The MCP server (see [[MCP]]). Managed with `uv`; pinned to `mcp<2`.
 
+## `scripts/tho315/`
+
+Three scripts that land the doctor canonical-key repair FK-clean on a
+packaged install, and prove it without touching source:
+
+| Script | Role |
+|---|---|
+| `tho315-fk-overlay.mjs` | **Source of truth.** Declares the patch and emits it into `dist/session-accessor.sqlite-entry-store-*.mjs`. Idempotent, hash-checked, reversible. |
+| `tho315-replay-harness.mjs` | Replays the delete path against a fixture DB: red on a pristine install, green on a patched one. |
+| `tho315-integration-proof.mjs` | End-to-end check against a real session store. |
+
+Apply mode writes one change into the delete path: rows in `session_windows`
+still owned by the removed key are deleted *before* the `session_nodes`
+delete, in both the `deleteOwnedWindows` branch and the final node-delete
+branch. Windows already rehomed onto a surviving node are untouched.
+
+```bash
+node scripts/tho315/tho315-fk-overlay.mjs verify   # -> {"status":"applied","deterministic":true}
+node scripts/tho315/tho315-replay-harness.mjs      # -> red=true green=true
+node scripts/tho315/tho315-integration-proof.mjs
+```
+
+Verify is byte-exact: applying the generator to a pristine module reproduces
+the deployed module. The original is kept at `dist/.tho315-overlay/` as the
+revert path. Never hand-edit the `dist` module — change the generator.
+
 ## See also
 
 - [[Architecture]] · [[Calibration]] · [[MCP]] · [[Roadmap]]
