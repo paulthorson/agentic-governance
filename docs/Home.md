@@ -53,7 +53,7 @@ agentic-governance/
   harnesses/                # role instructions
   mcp/                      # MCP server
   docs/                     # this documentation
-  scripts/                  # validate.py, consolidate script
+  scripts/                  # validate.py, consolidate, watchdogs, tho315/
   runs/                     # verdict decision record (gitignored)
 ```
 
