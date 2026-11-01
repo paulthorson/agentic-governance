@@ -102,6 +102,24 @@ Verify is byte-exact: applying the generator to a pristine module reproduces
 the deployed module. The original is kept at `dist/.tho315-overlay/` as the
 revert path. Never hand-edit the `dist` module — change the generator.
 
+### The revert backup does not survive an `npm install`
+
+The backup is written by `apply`, not by `verify`. The first `apply` copies the
+module it is about to rewrite to `dist/.tho315-overlay/`; later `apply` runs
+reuse that file. `verify` only reads it — it never creates or restores it, and
+it reports `"hasBackup": false` while continuing to judge the deployed module
+on its own. An `npm install` or upgrade that replaces `dist/` takes the backup
+directory with it: the patch is gone, but so is the revert path. Nothing is
+left to restore from and `revert` exits with `{"status":"no-backup"}`.
+
+After any upgrade, re-run `apply` before relying on `revert` again — the newly
+installed module is pristine, so `apply` re-creates the backup and rewrites the
+delete path; `revert` is then a working path once more. If you need to revert a
+running install and the backup is missing, `apply` first and then `revert`. Do
+not reach for an older copy of the module: the pristine hash pinned in the
+generator is what makes `apply` refuse a build it does not recognise, and that
+check is the reason a stale file is not a substitute for the backup.
+
 ## See also
 
 - [[Architecture]] · [[Calibration]] · [[MCP]] · [[Roadmap]]

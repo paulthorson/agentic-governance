@@ -53,8 +53,49 @@ agentic-governance/
   harnesses/                # role instructions
   mcp/                      # MCP server
   docs/                     # this documentation
-  scripts/                  # validate.py, consolidate, watchdogs, tho315/
+  scripts/                  # see the tree below
   runs/                     # verdict decision record (gitignored)
+```
+
+### `scripts/`
+
+Generated from `git ls-files scripts/` — if a script is tracked, it appears
+here; a script added to this list without being committed will be removed on
+the next regeneration. To regenerate:
+
+```bash
+printf '%s\n' "$(git ls-files scripts/)"
+```
+
+```
+scripts/
+  approval.py
+  calibration-report.py
+  chain.py
+  check_updates.py
+  events.py
+  events.schema.md
+  gen-plugin.py
+  identity.py
+  integrity.py
+  macos/
+    agctl
+    e2e-test.sh
+    e2e_client.py
+    harden.sh
+    run-server.sh
+  messaging.py
+  smoke_test_mcp.py
+  stuck-review-watchdog.py
+  stuck-review-watchdog.schema.md
+  sync-harnesses.py
+  tho315/
+    tho315-fk-overlay.mjs
+    tho315-integration-proof.mjs
+    tho315-replay-harness.mjs
+  ticket.py
+  validate.py
+  veto-telemetry.py
 ```
 
 ## See also
