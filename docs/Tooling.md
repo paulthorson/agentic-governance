@@ -120,6 +120,75 @@ not reach for an older copy of the module: the pristine hash pinned in the
 generator is what makes `apply` refuse a build it does not recognise, and that
 check is the reason a stale file is not a substitute for the backup.
 
+## `scripts/recall/` — cross-layer recall
+
+One question, three memory layers, one merged answer with visible provenance.
+`recall.py` queries the knowledge graph, the vector/episodic stores and the
+dated chunk log, normalizes every row to a common `Hit`, then merges on a
+subject join key.
+
+```bash
+python3 scripts/recall/prove.py          # three-case proof harness
+```
+
+Confidence is **agreement-derived, not distance-derived**: a claim repeated by
+independent layers ranks above a single layer's nearest neighbour. Bands:
+`high` (>=2 layers agree), `medium` (single layer), `low` (layers disagree).
+A contradictory case shows both sides and is never auto-resolved.
+
+**Contract:** `scripts/recall/CONTRACT.md` — hit shape, layer registry and
+extension point, merge algorithm, confidence formula, and the add-a-layer
+checklist. Read it before adding a fourth layer.
+
+## `scripts/credential-audit.sh` — credential posture drift
+
+Presence and file-mode check against a baseline
+(`/tmp/openclaw/credential-posture-baseline.tsv`), run every 5 minutes by
+`bridge-guard.sh` check 4. Alerts through `alert_bar` source
+`credential-posture-drift` at two strikes with a 24-hour cooldown; a clean run
+retires the open keys. **No credential value is ever read or printed** — only
+path, existence and mode.
+
+Credential directories are env-overridable (`CREDENTIAL_AUDIT_CRED_DIR`,
+`_KEYS_DIR`, `_SECRETS_DIR`) with the live paths as defaults, so the check is
+provable against a temporary fixture without touching live state.
+
+## `scripts/mcp_isolation_proof.py` — MCP failure isolation
+
+Proves one failing MCP server degrades only that server. Spawns its own stdio
+children from the real `openclaw.json` commands — the live gateway is never
+touched, so a crash in the harness cannot degrade the session running it.
+
+```bash
+~/adversarial-agents/mcp/.venv/bin/python \
+    ~/adversarial-agents/scripts/mcp_isolation_proof.py --only filesystem,git
+```
+
+Two phases per server: **broken neighbour** (every server launched with the
+target's slot pointed at an unrunnable command — all others must still
+initialize and list tools) and **mid-session kill** (healthy set, then SIGKILL
+the target's child — survivors must still list tools). Exit `0` isolation
+holds, `1` a shared-failure path was found, `2` the harness could not run.
+
+## Alert policy — two strikes, one cooldown
+
+Every guard alerts through `alert_bar` and none of them alert on a first
+transient. Two consecutive strikes, then a cooldown; a green run clears the
+bank so the next regression starts from zero.
+
+- Per-check keys, never one shared key — otherwise one failing condition rides
+  another's open key and the second strike is not real.
+- Gates do not stack. If a script gates in-process, `alert_bar` gets
+  `--strikes 1` and the script stays the authority; two gates multiply into a
+  four-check delay.
+- A declared exception is documented at the call site. `THO-277` first-error is
+  one strike by design: the key itself is `first_error:<agent>:<utc-day>`, so
+  one post per agent per day *is* the strike count.
+
+Re-runnable proof: `scripts/prove-degradation-alerting.sh` (prints `PASS`).
+**Contract:** `observability/DEGRADATION-ALERTING-THO-424.md` — per-guard
+record, the defects fixed, and the rollback path.
+
 ## See also
 
 - [[Architecture]] · [[Calibration]] · [[MCP]] · [[Roadmap]]
