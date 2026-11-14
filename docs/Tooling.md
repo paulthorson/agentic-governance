@@ -170,6 +170,9 @@ initialize and list tools) and **mid-session kill** (healthy set, then SIGKILL
 the target's child — survivors must still list tools). Exit `0` isolation
 holds, `1` a shared-failure path was found, `2` the harness could not run.
 
+`--json-out <path>` writes a machine-readable artifact. Claim, method, and
+result-reading table: [`docs/mcp/isolation-proof.md`](mcp/isolation-proof.md).
+
 ## Alert policy — two strikes, one cooldown
 
 Every guard alerts through `alert_bar` and none of them alert on a first
