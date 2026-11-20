@@ -84,6 +84,7 @@ scripts/
     e2e_client.py
     harden.sh
     run-server.sh
+  mcp_isolation_proof.py
   messaging.py
   smoke_test_mcp.py
   stuck-review-watchdog.py

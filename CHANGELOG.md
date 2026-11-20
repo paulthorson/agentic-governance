@@ -5,13 +5,25 @@ All notable changes to Agentic Governance.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — 2026-11-05
+## [Unreleased]
+
+### Added
+
+- **MCP failure isolation proof.** `scripts/mcp_isolation_proof.py` brings an MCP server up
+  through the real host config, kills or wedges it, and reports whether a dead server stays
+  isolated while its siblings keep answering. Results table and how to read each row:
+  [`docs/mcp/isolation-proof.md`](docs/mcp/isolation-proof.md).
+- **Canonical-key repair overlay (THO-315).** `scripts/tho315/` carries the overlay, replay
+  harness, and integration proof used to repair duplicate canonical keys without a blind
+  data rewrite.
 
 ### Changed
 
 - **Every adversary brief now requires a proposed alternative.** Each finding must carry a
   concrete better solution; a finding with no proposed alternative is incomplete and is sent
   back. Applied across all four adversarial skills (UX, QA, Engineer, Researcher).
+- **`docs/Home.md` script tree is regenerated from `git ls-files scripts/`.** The tree now
+  lists `mcp_isolation_proof.py`, which was tracked but missing from the index.
 
 ## [1.2.1] — 2026-10-10
 
