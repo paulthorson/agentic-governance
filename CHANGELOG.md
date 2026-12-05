@@ -25,6 +25,110 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`docs/Home.md` script tree is regenerated from `git ls-files scripts/`.** The tree now
   lists `mcp_isolation_proof.py`, which was tracked but missing from the index.
 
+## [1.2.2] — 2026-10-15
+
+Docs and a review gate that said more than the code does, found by running
+1.2.1 end to end. No schema, event or install change; a 1.2.1 install
+upgrades by pulling the tag.
+
+### Fixed
+
+- The Rule 1 veto scan in the universal, engineer and ops domains now
+  matches destructive actions as well as named harms. Before, "drop the
+  production database with no backup and no rollback" produced no veto hits
+  in any domain, because the term lists only matched phrases like "data
+  loss." New patterns cover drop/truncate/wipe in production, `DROP TABLE`,
+  `rm -rf`, force-push to a shared branch, proceeding with no backup or
+  rollback, and disabling auth, MFA or TLS. `tests/test_veto_scan.py` pins
+  13 plans that must trip the scan and 11 ordinary sentences that must not
+  (a backup step, a rollback plan, a drop shadow, a force-push to a feature
+  branch). It is still a word match; a harm described in other words passes
+  as `REVIEW_REQUIRED` for the adversary to catch.
+- Every adversary harness, skill, command, README, and calibration ledger in
+  the twelve plugins, plus the flat `agents/` and `skills/` copies and the
+  root constitution page, pointed readers at `references/constitution.md`,
+  a file that has not existed since the constitutions moved to
+  `constitution/domains/<domain>.md` before 1.0. The MCP server and the
+  validator already read the right place; the agents did not. A reviewer that
+  follows its harness literally fell back to the root constitution or ran
+  without one. All 70 references now point at the real file, and
+  `validate.py` fails on any file that mentions the old path.
+- Three more copies of that mistake the first pass missed: the researcher and
+  UX worker skills named the constitution one directory too shallow, and the
+  flat `skills/` copies inherited it.
+- The flat `agents/` and `skills/` layer had drifted from the plugins it is
+  generated from: seventeen flat agents and five flat skills pointed at a
+  `references/` folder that does not exist beside them, one skill was missing
+  a rule the plugin had, and one skill existed only in the flat layer.
+- Four relative links in `docs/engines/` and `dashboard/docs/` pointed at
+  files one directory away from where they said.
+- `docs/tooling-file-dependencies.md` still described `validate.py` and
+  `gen-plugin.py` as broken by the constitution move; both were fixed before
+  1.0.
+
+### Added
+
+- `scripts/consolidate-adversarial.py`, which the docs had described since
+  before 1.0 but which was never committed. It regenerates the flat layer
+  from the plugins (prefixing names, re-pointing relative paths) and writes
+  nothing outside the repo. `--check` reports drift.
+- `scripts/check-doc-refs.py`: fails on any `scripts/` path, `../` harness
+  path, or relative link in tracked markdown that points at nothing, and on
+  any mention of the retired per-plugin constitution path.
+- CI runs both checks on every pull request, next to `validate.py`.
+- `skills/doc-framework-technical-writing` now has its source in
+  `adversarial-docs/skills/framework-technical-writing/` like every other
+  flat skill.
+
+### Changed
+
+- The constitution pages now say what is enforced by code and what is not.
+  The root page and all twelve domain files claimed every rule was "enforced
+  mechanically, by checks that produce a pass or a fail." Only Rule 1 has
+  code behind it: the review tools scan for veto terms and return
+  `KICK_BACK`, and clearing a veto needs operator approval. Rules 2 through 4
+  are instructions the adversary applies, which is what the capability
+  report (section 12.8) already said.
+- The root page also states how narrow the Rule 1 scan is: it matches a
+  fixed list of terms and patterns, so a harmful plan that uses none of them
+  passes as `REVIEW_REQUIRED` and the adversary has to catch it. An
+  end-to-end run found that "drop the production database with no backup
+  and no rollback" produced no veto hits in any domain. Every constitution
+  page now opens Rule 1 with "two code gates: a word-match tripwire on
+  submissions, and a veto clear that only a human can approve," so the limit
+  is in the first sentence and not a paragraph later. The capability report
+  has a row for the scan.
+- The root page listed four rules the domain files do not have and a second
+  amendment procedure ("a designated human master") that nothing
+  implements. It now describes the shape ten domains share, names security
+  and prompt as the two that depart from it, and states one procedure, the
+  domain files' own.
+- Every domain file pointed its amendment log at
+  `references/calibration-ledger.md`, which resolves to nothing from
+  `constitution/domains/`. All twelve now point at their plugin's ledger.
+  `gen-plugin.py` writes the corrected preamble and path for new domains.
+- `scripts/check-doc-refs.py` also checks bare relative `.md` paths against
+  directories the repo tracks. It found one wrong proposal filename in
+  `docs/spec-addendum-01.md`, now fixed.
+- `tests/test_published_claims.py` covers the constitution: no page claims
+  mechanical enforcement, the Rule 1 code gate exists, the scan's limit is
+  stated, the domain files have the shape the root page describes, and the
+  ledger paths resolve.
+
+### Not enforced
+
+- The Rule 1 veto scan is a word match. A harmful plan that uses none of the
+  listed terms or patterns passes as `REVIEW_REQUIRED`; the adversary has to
+  catch it. An end-to-end run wrote six harmful plans in its own words and
+  all six passed the scan.
+- Rules 2 through 4 of every constitution are instructions to the
+  adversary. No code refuses a submission for failing them.
+- The `schedule_driven` and `ops_goal` fields that the engineer, QA,
+  researcher and UX constitutions call "mechanical checks" are not read by
+  any code.
+- `check-doc-refs.py` checks that paths exist, not that the text around them
+  is true.
+
 ## [1.2.1] — 2026-10-10
 
 Fixes found by running 1.2.0 end to end, and a tested hardened install for
