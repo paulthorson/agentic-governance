@@ -153,6 +153,8 @@ If subagents are unavailable, run the three roles one at a time, each in its own
 only its permitted input and its own agent file. Record in the decision record that the review
 ran in series rather than isolated contexts. That is weaker and the record should say so.
 
+**Every adversary brief must say: each finding must include a concrete proposed better solution (Paul's rule, 2026-10-31). A finding with no proposed alternative is incomplete; send it back.**
+
 Never edit a returned verdict. Write each one to `verdicts/<agent>.md` exactly as returned, then
 paste all three into the decision record under **Verdicts**, verbatim, before you write a single
 word of your own response.

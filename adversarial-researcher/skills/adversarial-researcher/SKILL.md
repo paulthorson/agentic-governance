@@ -115,6 +115,8 @@ Spawn all three in parallel:
 | Evidence Advocate | `evidence-advocate` | `facts.md` only |
 | Context Reviewer | `context-reviewer` | The synthesis, no narrative |
 
+**Every adversary brief must say: each finding must include a concrete proposed better solution (Paul's rule, 2026-10-31). A finding with no proposed alternative is incomplete; send it back.**
+
 Never edit a returned verdict. Write each to `verdicts/<agent>.md` verbatim, then paste all
 three into the record before any response.
 

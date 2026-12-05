@@ -106,6 +106,8 @@ Spawn all three in parallel:
 | Quality Advocate | `quality-advocate` | `facts.md` only |
 | Edge-Case Reviewer | `edge-case-reviewer` | The feature + plan, no rationale |
 
+**Every adversary brief must say: each finding must include a concrete proposed better solution (Paul's rule, 2026-10-31). A finding with no proposed alternative is incomplete; send it back.**
+
 Never edit a returned verdict. Write each to `verdicts/<agent>.md` verbatim, then paste all
 three into the record before any response.
 

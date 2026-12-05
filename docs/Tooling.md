@@ -133,15 +133,20 @@ not reach for an older copy of the module: the pristine hash pinned in the
 generator is what makes `apply` refuse a build it does not recognise, and that
 check is the reason a stale file is not a substitute for the backup.
 
-## `scripts/recall/` — cross-layer recall
+## Cross-layer recall — operator tooling (not shipped here)
 
-One question, three memory layers, one merged answer with visible provenance.
+The `scripts/recall/` harness described below runs on the operator's machine and
+is **not part of this repository**; there is nothing to clone or run from this
+tree. The design notes are kept because the merge and confidence rules are a
+worked example of layered retrieval, not because these paths resolve here.
+
+One question, three layers, one merged answer with visible provenance.
 `recall.py` queries the knowledge graph, the vector/episodic stores and the
 dated chunk log, normalizes every row to a common `Hit`, then merges on a
 subject join key.
 
 ```bash
-python3 scripts/recall/prove.py          # three-case proof harness
+python3 <recall-root>/prove.py           # three-case proof harness (runs on the operator machine)
 ```
 
 Confidence is **agreement-derived, not distance-derived**: a claim repeated by
@@ -149,11 +154,13 @@ independent layers ranks above a single layer's nearest neighbour. Bands:
 `high` (>=2 layers agree), `medium` (single layer), `low` (layers disagree).
 A contradictory case shows both sides and is never auto-resolved.
 
-**Contract:** `scripts/recall/CONTRACT.md` — hit shape, layer registry and
-extension point, merge algorithm, confidence formula, and the add-a-layer
-checklist. Read it before adding a fourth layer.
+**Contract** (operator machine): hit shape, layer registry and extension
+point, merge algorithm, confidence formula, and the add-a-layer checklist.
 
-## `scripts/credential-audit.sh` — credential posture drift
+## Credential posture drift — operator tooling (not shipped here)
+
+Credential posture check — the operator-machine half of this design. Nothing to run from this tree; the design is documented because a
+fail-closed posture check is reusable.
 
 Presence and file-mode check against a baseline
 (`/tmp/openclaw/credential-posture-baseline.tsv`), run every 5 minutes by
@@ -201,9 +208,7 @@ bank so the next regression starts from zero.
   one strike by design: the key itself is `first_error:<agent>:<utc-day>`, so
   one post per agent per day *is* the strike count.
 
-Re-runnable proof: `scripts/prove-degradation-alerting.sh` (prints `PASS`).
-**Contract:** `observability/DEGRADATION-ALERTING-THO-424.md` — per-guard
-record, the defects fixed, and the rollback path.
+Re-runnable proof: a shell harness that prints `PASS` (operator machine).
 
 ## See also
 
