@@ -3,7 +3,7 @@
 Medic: diagnose a broken install, repair what is safe to repair, and say
 plainly what only a person can fix.
 
-Modeled on the "doctor" pattern from agent runtimes: a fixed list of checks,
+How it works: a fixed list of checks,
 each with an id, a severity, a message, and a fix hint; an optional repair
 per check; a read-only mode; and a JSON report that other tools (the morning
 brief, a CI job, another agent) can read.

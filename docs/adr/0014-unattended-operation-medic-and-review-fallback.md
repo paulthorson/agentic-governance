@@ -26,7 +26,7 @@ run on their own.
 
 Four small, standard-library-only scripts and three harness changes:
 
-- **`scripts/medic.py`**: a doctor-style check list (id, severity, message,
+- **`scripts/medic.py`**: a fixed check list (id, severity, message,
   fix hint, optional repair), a read-only `--lint`, a `--json` report at
   `runs/medic/last-report.json`, and `--symptom` matching against known
   causes. Repairs are scoped: `repo` (applied by `--fix`, backed up),
