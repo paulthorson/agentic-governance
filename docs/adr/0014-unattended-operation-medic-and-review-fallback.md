@@ -6,8 +6,8 @@
 
 ## Context
 
-Three problems showed up when teams started installing the framework and
-leaving agents to run on their own.
+The framework had three gaps for anyone who installs it and leaves agents to
+run on their own.
 
 1. **Installs fail in ordinary ways, and the failures look identical.** A
    placeholder path left in `mcp.json`, a desktop client that can't find

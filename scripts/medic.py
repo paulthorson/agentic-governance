@@ -68,7 +68,7 @@ PLACEHOLDER = "/absolute/path/to"
 SERVER_MARKERS = ("adversarial-mcp", "adversarial_mcp")
 
 # ---------------------------------------------------------------------------
-# Known causes: error text seen in the field -> what it means and who fixes it
+# Known causes: an error message -> what it means and who fixes it
 # ---------------------------------------------------------------------------
 
 KNOWN_ISSUES: list[dict[str, str]] = [
