@@ -18,9 +18,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "mcp"))
 
 import adversary_fallback as fb  # noqa: E402
+import autonomy  # noqa: E402
+import commit_policy  # noqa: E402
 import decisions  # noqa: E402
 import medic  # noqa: E402
 import morning_brief  # noqa: E402
+import night_shift  # noqa: E402
 import opsconfig  # noqa: E402
 from approval import ApprovalRequired  # noqa: E402
 
@@ -47,7 +50,7 @@ class Sandbox(unittest.TestCase):
             "HOME": str(self.home),
         })
         self.env.start()
-        for k in ("AG_APPROVAL", "AG_APPROVAL_TOKEN", "AG_DECISION_QUEUE"):
+        for k in ("AG_APPROVAL", "AG_APPROVAL_TOKEN", "AG_DECISION_QUEUE", "AG_PROJECT"):
             os.environ.pop(k, None)
         self.runs.mkdir()
 
@@ -121,9 +124,33 @@ class TestDecisionQueue(Sandbox):
 
 
 class TestReviewFallback(Sandbox):
-    def turn_on(self, days=7, now=None):
+    def turn_on(self, days=7, now=None, project=None):
         with self.approve():
-            return fb.turn_on(reason="client policy blocks MCP", by="Operator", days=days, now=now)
+            return fb.turn_on(reason="client policy blocks MCP", by="Operator", days=days, now=now,
+                              project=project)
+
+    def test_fallback_is_per_project(self):
+        self.turn_on(project="checkout-web")
+        self.assertTrue(fb.is_usable(project="checkout-web"))
+        self.assertFalse(fb.is_usable(project="mobile-app"))
+        with self.assertRaises(fb.FallbackInactive):
+            fb.review(domain="ux", work="x", artifact="T-1", project="mobile-app")
+        with mock.patch.dict(os.environ, {"AG_PROJECT": "checkout-web"}):
+            rec = fb.review(domain="ux", work="Retry button", artifact="T-1")
+        self.assertEqual(rec["project"], "checkout-web")
+        fb.turn_off(project="checkout-web", by="Operator")
+        self.assertFalse(fb.is_usable(project="checkout-web"))
+        self.assertEqual([p["id"] for p in fb.pending(project="checkout-web")], [rec["id"]])
+        self.assertEqual(fb.pending(project="mobile-app"), [])
+        self.assertEqual({st["project"] for st in fb.all_status()}, {"checkout-web"})
+
+    def test_overturned_fallback_verdict_demotes_the_reviewer(self):
+        self.turn_on()
+        rec = fb.review(domain="ux", work="copy", artifact="T-5")
+        fb.record(rec["id"], verdict="PASS", summary="fine", agent="ux-reviewer")
+        before = autonomy.level("ux-reviewer")
+        out = fb.rereviewed(rec["id"], mcp_verdict="KICK_BACK")
+        self.assertEqual(out["demoted"]["to"], before - 1)
 
     def test_off_by_default_and_review_refused(self):
         self.assertFalse(fb.is_usable())
@@ -168,6 +195,97 @@ class TestReviewFallback(Sandbox):
         out = fb.rereviewed(rec["id"], mcp_verdict="KICK_BACK", summary="cx advocate objects")
         self.assertTrue(out["disagrees_with_fallback"])
         self.assertEqual(fb.pending(), [])
+
+
+class TestAutonomy(Sandbox):
+    def config(self, level):
+        root = Path(tempfile.mkdtemp())
+        (root / "config").mkdir()
+        (root / "config" / "setup.md").write_text(
+            SETUP + f"## Autonomy ladder (A2)\n- starting level for new bots: {level}\n"
+                    "## Unattended operation\n- runner: local\n")
+        return root
+
+    def test_level_three_runs_until_it_fails(self):
+        root = self.config(3)
+        self.assertEqual(autonomy.level("eng-1", root), 3)
+        self.assertTrue(autonomy.may_run_unprompted("eng-1", root))
+        autonomy.demote("eng-1", reason="kick-back limit", root=root)
+        self.assertEqual(autonomy.level("eng-1", root), 2)
+        self.assertFalse(autonomy.may_run_unprompted("eng-1", root))
+        self.assertEqual(autonomy.below_start(root)[0]["agent"], "eng-1")
+
+    def test_retry_exhaustion_demotes_automatically(self):
+        root = self.config(3)
+        item = decisions.add(kind="retry_exhausted", question="T-6 failed 3 times", agent="qa-1",
+                             ticket="T-6", root=root)
+        self.assertEqual(item["demoted"]["to"], 2)
+        self.assertEqual(autonomy.level("qa-1", root), 2)
+
+    def test_restore_is_human_only_and_capped(self):
+        root = self.config(3)
+        autonomy.demote("eng-1", reason="x", root=root)
+        with self.assertRaises(ApprovalRequired):
+            autonomy.restore("eng-1", to=3, by="Operator", reason="5 clean runs", root=root)
+        with self.approve(), self.assertRaises(ValueError):
+            autonomy.restore("eng-1", to=4, by="Operator", reason="5 clean runs", root=root)
+        with self.approve():
+            autonomy.restore("eng-1", to=3, by="Operator", reason="5 clean runs", root=root)
+        self.assertEqual(autonomy.level("eng-1", root), 3)
+
+    def test_default_start_is_level_one(self):
+        self.assertEqual(autonomy.level("anyone", Path(tempfile.mkdtemp())), 1)
+
+
+class TestCommitPolicy(Sandbox):
+    def repo(self, files):
+        r = Path(tempfile.mkdtemp())
+        for rel, text in files.items():
+            (r / rel).parent.mkdir(parents=True, exist_ok=True)
+            (r / rel).write_text(text)
+        return r
+
+    def test_auto_follows_the_repo(self):
+        dco = self.repo({"CONTRIBUTING.md": "All commits must be signed off: git commit -s"})
+        plain = self.repo({"README.md": "hello"})
+        self.assertTrue(commit_policy.decide(dco, Path(tempfile.mkdtemp()))["signoff"])
+        self.assertFalse(commit_policy.decide(plain, Path(tempfile.mkdtemp()))["signoff"])
+        self.assertTrue(commit_policy.decide(self.repo({".github/dco.yml": "x"}), Path(tempfile.mkdtemp()))["signoff"])
+
+    def test_operator_choice_wins(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "config").mkdir()
+        (root / "config" / "setup.md").write_text("## Commit sign-off\n- policy: never\n")
+        dco = self.repo({"CONTRIBUTING.md": "Developer Certificate of Origin"})
+        self.assertFalse(commit_policy.decide(dco, root)["signoff"])
+
+    def test_this_repo_asks_for_a_signoff(self):
+        self.assertTrue(commit_policy.repo_requires_signoff(ROOT)[0])
+
+
+class TestNightShift(Sandbox):
+    def test_tick_runs_every_step_and_never_fails_on_findings(self):
+        with mock.patch.object(night_shift, "step_recover", return_value={"events": 0}):
+            s = night_shift.tick("local")
+        self.assertTrue(s["ok"], s)
+        self.assertEqual(set(s["steps"]), {"recover", "medic", "brief"})
+
+    def test_cloud_runner_warns_without_persistent_state(self):
+        env = {k: v for k, v in os.environ.items() if k != "AG_RUNS_DIR"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(night_shift, "step_recover", return_value={}), \
+                mock.patch.object(night_shift, "step_medic", return_value={}), \
+                mock.patch.object(night_shift, "step_brief", return_value={}):
+            s = night_shift.tick("cursor-cloud")
+        self.assertTrue(any("AG_RUNS_DIR" in w for w in s["warnings"]))
+
+    def test_a_crashing_step_does_not_stop_the_rest(self):
+        with mock.patch.object(night_shift, "step_recover", side_effect=RuntimeError("boom")), \
+                mock.patch.object(night_shift, "step_medic", return_value={"ok": True}), \
+                mock.patch.object(night_shift, "step_brief", return_value={"result": "not due"}):
+            s = night_shift.tick("local")
+        self.assertFalse(s["ok"])
+        self.assertEqual(s["steps"]["brief"], {"result": "not due"})
 
 
 class TestVetoParity(unittest.TestCase):

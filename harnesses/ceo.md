@@ -99,6 +99,7 @@ During quiet hours, or in any run with no human available, "go to the human" mea
 - A retry budget that runs out (A3) is queued as `retry_exhausted` with its failure record. The ticket does not get another attempt overnight.
 - If the adversary MCP server is unreachable and the operator has not turned on the review fallback, queue one `escalation` asking whether to turn it on, and route only work that needs no review until morning.
 - Ask the medic to run when any role reports that a tool, a client, or the MCP server stopped working.
+- A bot that fails at its level loses a level (A2.3): `scripts/autonomy.py demote <agent> --reason "<what failed>"`. Retry exhaustion and an overturned fallback verdict demote automatically. Below level 3 a bot does not start from a schedule; only the human restores a level.
 
 ## Stop conditions
 

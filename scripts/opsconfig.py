@@ -32,6 +32,18 @@ def runs_dir(root: Path | None = None) -> Path:
     return Path(env) if env else repo_root(root) / "runs"
 
 
+def apply_runs_env() -> None:
+    """When ``AG_RUNS_DIR`` is set, point the older stores (tickets, verdicts,
+    events) at it too, unless they were set on their own. Call before
+    importing ``ticket``/``chain``, which read these at import time."""
+    env = os.environ.get("AG_RUNS_DIR")
+    if not env:
+        return
+    for key, name in (("TICKET_FILE", "in_review.json"), ("VERDICT_LOG", "verdicts.jsonl"),
+                      ("EVENT_LOG", "events.jsonl")):
+        os.environ.setdefault(key, str(Path(env) / name))
+
+
 def setup_path(root: Path | None = None) -> Path:
     return repo_root(root) / "config" / "setup.md"
 
@@ -137,3 +149,23 @@ def autonomy_starting_level(root: Path | None = None) -> int | None:
             m = re.search(r"\d", b.split(":", 1)[-1])
             return int(m.group(0)) if m else None
     return None
+
+
+def _bullet_value(section: str, key: str, root: Path | None = None) -> str | None:
+    for b in read_sections(root).get(section, []):
+        if b.lower().startswith(key):
+            val = b.split(":", 1)[-1].strip().lower()
+            return None if _unset(val) else val
+    return None
+
+
+def night_runner(root: Path | None = None) -> str | None:
+    """Where scheduled night jobs run: ``local`` or ``cursor-cloud``. None when unset."""
+    val = _bullet_value("unattended operation", "runner", root)
+    return val if val in ("local", "cursor-cloud") else None
+
+
+def commit_signoff(root: Path | None = None) -> str:
+    """``auto`` (follow each repo's own rules), ``always``, or ``never``. Unset reads as ``auto``."""
+    val = _bullet_value("commit sign-off", "policy", root)
+    return val if val in ("auto", "always", "never") else "auto"

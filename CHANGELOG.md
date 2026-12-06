@@ -22,6 +22,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   harnesses, an unattended-operation section in the CEO harness, and the morning brief in the
   Chief of Staff harness. Spec A25, A27; [ADR-0014](docs/adr/0014-unattended-operation-medic-and-review-fallback.md);
   runbook in [`docs/unattended-operation.md`](docs/unattended-operation.md).
+- **Runtime autonomy levels (`scripts/autonomy.py`).** Every bot starts at the configured level;
+  retry exhaustion and an overturned fallback verdict drop it one level automatically; below
+  Level 3 it does not start from a schedule; only a human restores a level.
+- **Night shift (`scripts/night_shift.py`).** One scheduled tick (chain recovery, medic, brief),
+  run locally or by a scheduled agent in a Cursor Cloud project. New wizard answers:
+  `night_shift_runner` and `commit_signoff`.
+- **Commit sign-off policy (`scripts/commit_policy.py`).** `auto` follows each repo's own DCO rules;
+  `always` and `never` override.
+- The review fallback is switched per project (`--project` / `AG_PROJECT`).
 
 - **MCP failure isolation proof.** `scripts/mcp_isolation_proof.py` brings an MCP server up
   through the real host config, kills or wedges it, and reports whether a dead server stays

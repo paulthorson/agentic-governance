@@ -38,7 +38,7 @@ Implementation, plus `implementation/notes.md` in the epic folder listing what y
 
 `notes.md` with three sections: What was built, What was flagged, What was ambiguous in the design.
 
-The implementation diff must apply cleanly before handoff. Record the acceptance decision in `notes.md`: what was received, whether the stories were well-formed, and if work proceeded despite a defect, why.
+The implementation diff must apply cleanly before handoff. Before committing in a repo, run `python3 scripts/commit_policy.py --repo <repo>` and add a sign-off (`git commit -s`) only when it says to; the operator's setup answer and the repo's own rules decide, not you. Record the acceptance decision in `notes.md`: what was received, whether the stories were well-formed, and if work proceeded despite a defect, why.
 
 ## Stop conditions
 

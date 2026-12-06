@@ -16,7 +16,8 @@ What goes in the queue (``--kind``):
   escalation      a mandatory escalation (CEO harness 10.3) or a novel case
   major_event     something a human must know about now or first thing
                   (outage, suspected leak, spend cap hit, tamper report)
-  retry_exhausted a retry budget ran out (A3); the failure record travels here
+  retry_exhausted a retry budget ran out (A3); the failure record travels here,
+                  and the named --agent drops one autonomy level (autonomy.py)
   rereview        work that passed only a fallback review and needs the real one
   repair          a medic repair that needs operator approval to apply
   other           anything else a bot may not decide alone
@@ -169,7 +170,13 @@ def add(*, kind: str, question: str, options: list[str] | None = None, recommend
         }
         _append_line(p, item)
     _emit("decision.queued", item, root)
-    return {**{k: v for k, v in item.items() if k != "op"}, "status": "open"}
+    out = {**{k: v for k, v in item.items() if k != "op"}, "status": "open"}
+    if kind == "retry_exhausted" and agent:
+        # A2.3: failing at a level costs the level, with no human decision needed.
+        import autonomy
+        out["demoted"] = autonomy.demote(agent, reason=f"retry budget exhausted ({ticket or item['id']})",
+                                         source=f"decision {item['id']}", root=root)
+    return out
 
 
 def resolve(ident: str, *, answer: str, by: str, note: str = "", root: Path | None = None,

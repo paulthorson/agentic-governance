@@ -35,7 +35,8 @@ or gates is enforcement.
 | Outside-repo `calibration-report --output` gated? | **YES** | `scripts/calibration-report.py:100–119` `emit()` (`require_approval` at `:119`) |
 | Medic outside-repo and install repairs gated? | **YES** (`medic_set_directory`, `medic_absolute_command`, `medic_uv_sync`) | `scripts/medic.py` `apply_repairs`; `tests/test_unattended_ops.py::TestMedic` |
 | Resolving a queued decision gated? | **YES** (`decision_resolve`, one-shot) | `scripts/decisions.py` `resolve`; `tests/test_unattended_ops.py::TestDecisionQueue` |
-| Turning on the review fallback gated? | **YES** (`adversary_fallback_on`, one-shot, max 14 days) | `scripts/adversary_fallback.py` `turn_on`; `tests/test_unattended_ops.py::TestReviewFallback` |
+| Restoring an autonomy level gated? | **YES** (`autonomy_restore`, one-shot, never above the configured start) | `scripts/autonomy.py` `restore`; `tests/test_unattended_ops.py::TestAutonomy` |
+| Turning on the review fallback gated? | **YES** (`adversary_fallback_on`, one-shot, per project, max 14 days) | `scripts/adversary_fallback.py` `turn_on`; `tests/test_unattended_ops.py::TestReviewFallback` |
 | Own-dir writes (`runs/`, `config/`, plugins) gated? | **NO** | By design — reversible / expected |
 | Dashboard admin gated by this helper? | **NO** — separate localhost Host gate in dashboard middleware | `dashboard/src/middleware.ts`; `dashboard/src/lib/admin-access.ts` |
 | Arbitrary agent shells outside these scripts gated? | **NO** | Unchecked |
@@ -327,5 +328,9 @@ Unchecked (document in SECURITY): dashboard OAuth deploy surface; agent runtimes
 | Does the medic rewrite a client's `mcp.json` without approval? | **NO**; with approval it backs the file up first | `tests/test_unattended_ops.py::TestMedic::test_outside_repair_needs_approval_then_backs_up` |
 | Does an unattended medic run apply approval-gated repairs? | **NO**, it queues them, even when approval is present | `tests/test_unattended_ops.py::TestMedic::test_unattended_queues_instead_of_repairing` |
 | Can the medic see a client admin policy that blocks the MCP server? | **NO**; it says so and matches the symptom when you paste the message | `scripts/medic.py` `KNOWN_ISSUES` |
-| Does the framework schedule agents? | **NO**; the runtime's scheduler does. The framework supplies what each run calls. | `docs/unattended-operation.md` |
+| Is the review fallback scoped to one project? | **YES**; another project's agents are refused | `tests/test_unattended_ops.py::TestReviewFallback::test_fallback_is_per_project` |
+| Does a bot that fails lose autonomy without a human? | **YES** for retry exhaustion and an overturned fallback verdict; other failures need a `demote` call (CEO harness: instruction) | `tests/test_unattended_ops.py::TestAutonomy` |
+| Does a demoted bot stop starting from a schedule? | **Only if the runner asks.** `autonomy.py may-run` answers; a runtime that skips the check still starts the bot | `scripts/autonomy.py`, `docs/unattended-operation.md` |
+| Does commit sign-off follow the repo? | **YES** with `auto`: DCO config, DCO file, or contributing docs that ask for it; `always`/`never` override | `tests/test_unattended_ops.py::TestCommitPolicy` |
+| Does the framework schedule agents? | **NO**; the runtime's scheduler does (local, or a Cursor Cloud project). `night_shift.py` is what each scheduled tick calls. | `docs/unattended-operation.md` |
 | Do agents actually keep working at a gate? | **Instruction** (harness text). A runtime that ignores its harness can still wait or stop. | `harnesses/*.md`, spec A25 |

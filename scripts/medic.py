@@ -346,6 +346,35 @@ def _setup(ctx: Ctx) -> None:
         ctx.add(Finding("config.quiet_hours", "warning",
                         "Quiet hours are unset, so unattended operation can't tell night from day and the "
                         "morning brief has no window.", "Re-run the setup wizard and answer quiet hours."))
+    runner = opsconfig.night_runner(ctx.root)
+    if runner is None:
+        ctx.add(Finding("config.night_runner", "warning",
+                        "No night-shift runner is set, so nothing runs the overnight ticks.",
+                        "Re-run the setup wizard (local or cursor-cloud), then: python3 scripts/night_shift.py "
+                        "--print-schedule"))
+    elif runner == "cursor-cloud" and not os.environ.get("AG_RUNS_DIR") \
+            and not (ctx.root / "runs").is_symlink():
+        ctx.add(Finding("config.runs_persistence", "warning",
+                        "The night shift runs in a Cursor Cloud project, but AG_RUNS_DIR is not set. Cloud workspaces "
+                        "are usually fresh each run, so the decision queue, fallback state, and autonomy log under "
+                        "runs/ may be lost between runs.",
+                        "Make runs/ a symlink to storage that persists between cloud runs (or set AG_RUNS_DIR "
+                        "when only the scripts, not the MCP server, run there)."))
+    try:
+        import autonomy
+        start = autonomy.starting_level(ctx.root)
+        if runner and start < autonomy.UNPROMPTED_LEVEL:
+            ctx.add(Finding("config.autonomy", "warning",
+                            f"A night-shift runner is set but bots start at level {start}; only level 3 may start "
+                            "from a schedule (A2.1), so scheduled runs will do nothing.",
+                            "Re-run the setup wizard and set the starting autonomy level to 3."))
+        for r in autonomy.below_start(ctx.root):
+            ctx.add(Finding("autonomy.demoted", "warning",
+                            f"{r['agent']} is at level {r['level']} of {r['start']} ({r['reason']}).",
+                            f"A human restores it with evidence: autonomy.py restore {r['agent']} --to {r['start']} "
+                            "--by <name> --reason <evidence>", path=r["agent"]))
+    except Exception as e:  # noqa: BLE001
+        ctx.add(Finding("config.autonomy", "warning", f"Could not read autonomy levels ({e})."))
     if opsconfig.retry_count(ctx.root) is None:
         ctx.add(Finding("config.retry_budget", "warning",
                         "No retry count is set. Unattended agents need a bound (A3) or a failure can loop all night.",
@@ -490,25 +519,29 @@ def _integrity(ctx: Ctx) -> None:
 def _fallback(ctx: Ctx) -> None:
     try:
         import adversary_fallback as fb
-        st = fb.status(ctx.root)
+        states = fb.all_status(ctx.root)
     except Exception as e:  # noqa: BLE001
         ctx.add(Finding("review.fallback", "warning", f"Could not read review-fallback state ({e})."))
         return
-    if st.get("active") and st.get("expired"):
-        ctx.add(Finding("review.fallback_expired", "error",
-                        f"The review fallback expired at {st.get('expires')}. Reviews are refused until the MCP "
-                        "server is reachable again or the operator renews fallback.",
-                        "Fix the MCP connection, or: adversary_fallback.py on --reason ... --by ... --days N"))
-    elif st.get("active"):
-        ctx.add(Finding("review.fallback_on", "warning",
-                        f"Adversary reviews are running in fallback until {st.get('expires')} ({st.get('reason')}). "
-                        f"{st.get('pending', 0)} provisional review(s) wait for the MCP review.",
-                        "When the server is reachable again: adversary_fallback.py off, then re-run each item in "
-                        "adversary_fallback.py pending."))
-    elif st.get("pending"):
-        ctx.add(Finding("review.rereview_pending", "warning",
-                        f"Fallback is off but {st['pending']} provisional review(s) still need the MCP review.",
-                        "Run each through run_review, then adversary_fallback.py rereviewed <id> --mcp-verdict ..."))
+    for st in states:
+        name = st["project"]
+        if st.get("active") and st.get("expired"):
+            ctx.add(Finding("review.fallback_expired", "error",
+                            f"[{name}] The review fallback expired at {st.get('expires')}. Reviews for this project "
+                            "are refused until the MCP server is reachable again or the operator renews fallback.",
+                            f"Fix the MCP connection, or: adversary_fallback.py on --project {name} --reason ... "
+                            "--by ... --days N", path=name))
+        elif st.get("active"):
+            ctx.add(Finding("review.fallback_on", "warning",
+                            f"[{name}] Adversary reviews run in fallback until {st.get('expires')} "
+                            f"({st.get('reason')}). {st.get('pending', 0)} provisional review(s) wait for the MCP review.",
+                            f"When the server is reachable again: adversary_fallback.py off --project {name}, then "
+                            "re-run each item in adversary_fallback.py pending.", path=name))
+        elif st.get("pending"):
+            ctx.add(Finding("review.rereview_pending", "warning",
+                            f"[{name}] Fallback is off but {st['pending']} provisional review(s) still need the MCP review.",
+                            "Run each through run_review, then adversary_fallback.py rereviewed <id> --mcp-verdict ...",
+                            path=name))
 
 
 @check("decisions.queue")

@@ -38,6 +38,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import adversary_fallback  # noqa: E402
+import autonomy  # noqa: E402
 import decisions  # noqa: E402
 import opsconfig  # noqa: E402
 
@@ -149,13 +150,14 @@ def build(now: datetime | None = None, root: Path | None = None, since: str = ""
         if s not in ("done",):
             in_flight[s] = in_flight.get(s, 0) + 1
 
-    fb = adversary_fallback.status(root)
-    fb_pending = adversary_fallback.pending(root)
+    fb_states = adversary_fallback.all_status(root)
+    fb_pending = adversary_fallback.pending(root, "*")
     medic = _medic(root)
     spend = _spend(root)
 
     actions = queue + unqueued
     return {
+        "autonomy": {"starting_level": autonomy.starting_level(root), "below_start": autonomy.below_start(root)},
         "date": now.date().isoformat(),
         "generated": datetime.now(timezone.utc).isoformat(),
         "window_start": start.isoformat(),
@@ -166,9 +168,11 @@ def build(now: datetime | None = None, root: Path | None = None, since: str = ""
         "stalled": stalled,
         "kickbacks": kickbacks,
         "in_flight": in_flight,
-        "fallback": {"active": bool(fb.get("active")), "expired": bool(fb.get("expired")),
-                     "expires": fb.get("expires"), "reason": fb.get("reason"),
-                     "pending": [{"id": r["id"], "domain": r["domain"], "artifact": r["artifact"],
+        "fallback": {"projects": [{"project": f["project"], "active": bool(f.get("active")),
+                                   "expired": bool(f.get("expired")), "expires": f.get("expires"),
+                                   "reason": f.get("reason")} for f in fb_states if f.get("active")],
+                     "pending": [{"id": r["id"], "project": r.get("project", "default"), "domain": r["domain"],
+                                  "artifact": r["artifact"],
                                   "verdict": r.get("fallback_verdict") or r.get("scan_verdict")}
                                  for r in fb_pending]},
         "medic": None if medic is None else {
@@ -222,14 +226,22 @@ def render(b: dict[str, Any]) -> str:
 
     L += ["## Health", ""]
     fb = b["fallback"]
-    if fb["active"] and fb["expired"]:
-        L.append(f"- Review fallback EXPIRED at {fb['expires']}: reviews are refused until the MCP server is back "
-                 "or you renew it.")
-    elif fb["active"]:
-        L.append(f"- Reviews are running in fallback until {fb['expires']} ({fb['reason']}). They are provisional.")
+    for f in fb["projects"]:
+        if f["expired"]:
+            L.append(f"- [{f['project']}] Review fallback EXPIRED at {f['expires']}: reviews are refused until the "
+                     "MCP server is back or you renew it.")
+        else:
+            L.append(f"- [{f['project']}] Reviews run in fallback until {f['expires']} ({f['reason']}). "
+                     "They are provisional.")
     if fb["pending"]:
         L.append(f"- {len(fb['pending'])} provisional review(s) still need the MCP review: "
-                 + ", ".join(f"{p['id']} ({p['domain']}: {p['artifact']})" for p in fb["pending"][:10]))
+                 + ", ".join(f"{p['id']} ({p['project']}/{p['domain']}: {p['artifact']})" for p in fb["pending"][:10]))
+    a = b.get("autonomy") or {}
+    for r in a.get("below_start", []):
+        L.append(f"- {r['agent']} dropped to level {r['level']} of {r['start']} ({r['reason']})"
+                 + ("; it can't start from a schedule until you restore it: "
+                    f"`python3 scripts/autonomy.py restore {r['agent']} --to {r['start']} --by \"<you>\" "
+                    "--reason \"<evidence>\"`" if r["level"] < autonomy.UNPROMPTED_LEVEL else "."))
     m = b["medic"]
     if m is None:
         L.append("- Medic has not run on this install. Run: `python3 scripts/medic.py`")

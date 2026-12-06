@@ -44,6 +44,14 @@ Four small, standard-library-only scripts and three harness changes:
   through `messaging.py` only when the quiet-hours P0 behavior is `interrupt`.
 - **`scripts/morning_brief.py`**: the Chief of Staff's brief, built from
   local state when quiet hours end.
+- **`scripts/autonomy.py`**: runtime autonomy levels. An unattended install
+  starts every bot at Level 3 by operator choice; demotion on failure is
+  automatic and in code; a human restores.
+- **`scripts/night_shift.py`**: one scheduled tick for a local runner or a
+  Cursor Cloud project. **`scripts/commit_policy.py`**: sign-off per the
+  operator's answer and each repo's DCO rules.
+- The review fallback is switched per project, so one install can serve
+  several client projects with only the blocked ones degraded.
 - **Harnesses**: producing roles get "a stop is not a wait"; the CEO gets an
   unattended-operation section; the Chief of Staff owns the morning brief.
 - **Spec**: addendum sections A25 (unattended operation), A26 (degraded

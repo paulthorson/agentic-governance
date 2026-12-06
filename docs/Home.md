@@ -71,9 +71,11 @@ printf '%s\n' "$(git ls-files scripts/)"
 scripts/
   adversary_fallback.py
   approval.py
+  autonomy.py
   calibration-report.py
   chain.py
   check_updates.py
+  commit_policy.py
   decisions.py
   events.py
   events.schema.md
@@ -90,6 +92,7 @@ scripts/
   medic.py
   messaging.py
   morning_brief.py
+  night_shift.py
   opsconfig.py
   smoke_test_mcp.py
   stuck-review-watchdog.py

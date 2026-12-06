@@ -29,13 +29,18 @@ What changes:
     and the event log. ``pending`` lists what still needs the real review;
     the medic and the morning brief both report it.
 
-Turning fallback on is an operator decision with an expiry, because it is a
-degraded mode and must not become the normal one:
+Fallback is switched per project. Each team runs its own install, and one
+install can serve several client projects (for example several Cursor
+projects); the operator turns fallback on for exactly the projects whose
+client can't reach the server. The project comes from ``--project`` or the
+``AG_PROJECT`` environment variable each project's agents run with, else
+``default``. Turning it on is an operator decision with an expiry, because it
+is a degraded mode and must not become the normal one:
 
-  python3 scripts/adversary_fallback.py on --reason "client policy blocks MCP" \\
-      --by "Operator Name" --days 7            # needs operator approval
-  python3 scripts/adversary_fallback.py status
-  python3 scripts/adversary_fallback.py off                       # always allowed
+  python3 scripts/adversary_fallback.py on --project checkout-web \\
+      --reason "client policy blocks MCP" --by "Operator Name" --days 7   # needs operator approval
+  python3 scripts/adversary_fallback.py status --all
+  python3 scripts/adversary_fallback.py off --project checkout-web       # always allowed
 
 Agents, while fallback is on:
 
@@ -62,6 +67,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -89,8 +95,15 @@ def _root(root: Path | None) -> Path:
     return opsconfig.repo_root(root)
 
 
-def state_path(root: Path | None = None) -> Path:
-    return opsconfig.runs_dir(root) / "adversary-fallback.json"
+def project_name(project: str | None = None) -> str:
+    """The project a call is about: ``--project``, else ``AG_PROJECT``, else ``default``."""
+    raw = (project or os.environ.get("AG_PROJECT") or "default").strip()
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", raw).strip(".-")[:80]
+    return slug or "default"
+
+
+def state_path(root: Path | None = None, project: str | None = None) -> Path:
+    return opsconfig.runs_dir(root) / "adversary-fallback" / "state" / f"{project_name(project)}.json"
 
 
 def log_dir(root: Path | None = None) -> Path:
@@ -124,11 +137,12 @@ def _append_line(path: Path, record: dict[str, Any]) -> None:
 
 # -- state ----------------------------------------------------------------------
 
-def status(root: Path | None = None, now: float | None = None) -> dict[str, Any]:
-    """``{active, expired, reason, by, since, expires, pending}``."""
+def status(root: Path | None = None, now: float | None = None, project: str | None = None) -> dict[str, Any]:
+    """One project's ``{project, active, expired, reason, by, since, expires, pending}``."""
     now = time.time() if now is None else now
-    st: dict[str, Any] = {"active": False, "expired": False}
-    p = state_path(root)
+    name = project_name(project)
+    st: dict[str, Any] = {"project": name, "active": False, "expired": False}
+    p = state_path(root, name)
     if p.exists():
         try:
             st.update(json.loads(p.read_text(encoding="utf-8")))
@@ -136,24 +150,33 @@ def status(root: Path | None = None, now: float | None = None) -> dict[str, Any]
             st.update({"active": False, "error": f"{p} is unreadable"})
     if st.get("active") and st.get("expires_ts") and now >= float(st["expires_ts"]):
         st["expired"] = True
-    st["pending"] = len(pending(root))
+    st["pending"] = len(pending(root, name))
     return st
 
 
-def is_usable(root: Path | None = None, now: float | None = None) -> bool:
-    st = status(root, now)
+def all_status(root: Path | None = None, now: float | None = None) -> list[dict[str, Any]]:
+    """Every project that has ever had fallback state, plus any with re-review debt."""
+    names = {p.stem for p in (log_dir(root) / "state").glob("*.json")}
+    names |= {r.get("project") or "default" for r in reviews(root)}
+    return [status(root, now, n) for n in sorted(names)]
+
+
+def is_usable(root: Path | None = None, now: float | None = None, project: str | None = None) -> bool:
+    st = status(root, now, project)
     return bool(st.get("active")) and not st.get("expired")
 
 
 def turn_on(*, reason: str, by: str, days: int = 7, root: Path | None = None,
-            now: float | None = None) -> dict[str, Any]:
+            now: float | None = None, project: str | None = None) -> dict[str, Any]:
     if not reason.strip() or not by.strip():
         raise ValueError("on needs --reason and --by (the human turning it on)")
     if days < 1 or days > MAX_DAYS:
         raise ValueError(f"--days must be 1 to {MAX_DAYS}: fallback is temporary by design")
     require_approval("adversary_fallback_on", _root(root), consume=True)
     now = time.time() if now is None else now
+    name = project_name(project)
     st = {
+        "project": name,
         "active": True,
         "reason": reason,
         "by": by,
@@ -161,29 +184,31 @@ def turn_on(*, reason: str, by: str, days: int = 7, root: Path | None = None,
         "expires": (datetime.fromtimestamp(now, timezone.utc) + timedelta(days=days)).isoformat(),
         "expires_ts": now + days * 86400,
     }
-    p = state_path(root)
+    p = state_path(root, name)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(st, indent=2) + "\n", encoding="utf-8")
     _emit("adversary.fallback_on", root, agent=by, outcome="on",
-          data={"reason": reason, "expires": st["expires"]})
+          data={"project": name, "reason": reason, "expires": st["expires"]})
     return st
 
 
-def turn_off(*, by: str = "", root: Path | None = None) -> dict[str, Any]:
+def turn_off(*, by: str = "", root: Path | None = None, project: str | None = None) -> dict[str, Any]:
     """Always allowed: leaving a degraded mode is the safe direction."""
-    p = state_path(root)
+    name = project_name(project)
+    p = state_path(root, name)
     prev = {}
     if p.exists():
         try:
             prev = json.loads(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             prev = {}
-    st = {**prev, "active": False,
+    st = {**prev, "project": name, "active": False,
           "ended": datetime.now(timezone.utc).isoformat(), "ended_by": by or None}
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(st, indent=2) + "\n", encoding="utf-8")
-    left = len(pending(root))
-    _emit("adversary.fallback_off", root, agent=by or None, outcome="off", data={"pending_rereview": left})
+    left = len(pending(root, name))
+    _emit("adversary.fallback_off", root, agent=by or None, outcome="off",
+          data={"project": name, "pending_rereview": left})
     return {**st, "pending": left}
 
 
@@ -222,8 +247,14 @@ def reviews(root: Path | None = None) -> list[dict[str, Any]]:
     return [by_id[i] for i in order]
 
 
-def pending(root: Path | None = None) -> list[dict[str, Any]]:
-    return [r for r in reviews(root) if r.get("status") == "pending_rereview"]
+def pending(root: Path | None = None, project: str | None = None) -> list[dict[str, Any]]:
+    """Reviews still waiting for the MCP review: one project's, or every project's when
+    ``project`` is ``"*"``."""
+    out = [r for r in reviews(root) if r.get("status") == "pending_rereview"]
+    if project == "*":
+        return out
+    name = project_name(project)
+    return [r for r in out if (r.get("project") or "default") == name]
 
 
 def _agent_files(domain: str, root: Path | None) -> list[Path]:
@@ -269,16 +300,18 @@ def build_prompt(domain: str, work: str, context: str, root: Path | None = None)
 
 
 def review(*, domain: str, work: str, artifact: str, context: str = "", ticket: str = "",
-           agent: str = "", root: Path | None = None, now: float | None = None) -> dict[str, Any]:
+           agent: str = "", root: Path | None = None, now: float | None = None,
+           project: str | None = None) -> dict[str, Any]:
     if domain not in DOMAINS:
         raise ValueError(f"domain must be one of {', '.join(DOMAINS)}")
     if not artifact.strip():
         raise ValueError("--artifact must name what was reviewed, so it can be re-reviewed later")
-    if not is_usable(root, now):
-        st = status(root, now)
+    name = project_name(project)
+    if not is_usable(root, now, name):
+        st = status(root, now, name)
         why = "expired" if st.get("expired") else "off"
         raise FallbackInactive(
-            f"review fallback is {why}. Queue the review instead: "
+            f"review fallback is {why} for project '{name}'. Queue the review instead: "
             "decisions.py add --kind escalation --question \"Adversary MCP unreachable; turn on review fallback?\"")
     vt = _veto_module(root)
     hits = vt.veto_hits(domain, work)
@@ -292,6 +325,7 @@ def review(*, domain: str, work: str, artifact: str, context: str = "", ticket: 
         "op": "review",
         "id": ident,
         "ts": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+        "project": name,
         "domain": domain,
         "artifact": artifact,
         "ticket": ticket,
@@ -305,7 +339,7 @@ def review(*, domain: str, work: str, artifact: str, context: str = "", ticket: 
     with events.file_lock(bypass_log(root)):
         _append_line(bypass_log(root), rec)
     _emit("adversary.fallback_review", root, ticket=ticket or None, agent=agent or None, role=domain,
-          outcome=rec["scan_verdict"], data={"id": ident, "artifact": artifact, "veto_hits": hits})
+          outcome=rec["scan_verdict"], data={"id": ident, "project": name, "artifact": artifact, "veto_hits": hits})
     return {k: v for k, v in rec.items() if k != "op"}
 
 
@@ -350,7 +384,15 @@ def rereviewed(ident: str, *, mcp_verdict: str, summary: str = "", root: Path | 
           role=current[ident].get("domain"), outcome=mcp_verdict,
           data={"id": ident, "fallback_verdict": current[ident].get("fallback_verdict"),
                 "disagrees": bool(disagree)})
-    return {**rec, "disagrees_with_fallback": bool(disagree)}
+    out = {**rec, "disagrees_with_fallback": bool(disagree)}
+    if disagree and current[ident].get("recorded_by"):
+        # The reviewer whose provisional verdict the real review overturned
+        # failed at its level (A2.3): it loses one.
+        import autonomy
+        out["demoted"] = autonomy.demote(current[ident]["recorded_by"], root=root,
+                                         reason=f"fallback verdict on {ident} overturned by the MCP review",
+                                         source=f"rereview {ident}")
+    return out
 
 
 def _emit(kind: str, root: Path | None, *, ticket: str | None = None, agent: str | None = None,
@@ -368,18 +410,27 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Provisional adversary review while the MCP server is unreachable")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("on", help="turn fallback on (operator approval required)")
+    def proj(sp):
+        sp.add_argument("--project", default=None,
+                        help="the client project this applies to (default: AG_PROJECT, else 'default')")
+
+    p = sub.add_parser("on", help="turn fallback on for one project (operator approval required)")
+    proj(p)
     p.add_argument("--reason", required=True)
     p.add_argument("--by", required=True)
     p.add_argument("--days", type=int, default=7)
 
-    p = sub.add_parser("off", help="turn fallback off")
+    p = sub.add_parser("off", help="turn fallback off for one project")
+    proj(p)
     p.add_argument("--by", default="")
 
     p = sub.add_parser("status", help="is fallback on, and how much needs re-review")
+    proj(p)
+    p.add_argument("--all", action="store_true", help="every project")
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("review", help="run the scan and write the review prompt")
+    proj(p)
     p.add_argument("--domain", required=True, choices=DOMAINS)
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--work-file")
@@ -397,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--agent", default="")
 
     p = sub.add_parser("pending", help="fallback reviews still waiting for the MCP review")
+    proj(p)
+    p.add_argument("--all", action="store_true", help="every project")
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("rereviewed", help="close an item after the MCP review ran")
@@ -407,29 +460,33 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         if args.cmd == "on":
-            st = turn_on(reason=args.reason, by=args.by, days=args.days)
-            print(f"review fallback ON until {st['expires']} ({st['reason']}). "
+            st = turn_on(reason=args.reason, by=args.by, days=args.days, project=args.project)
+            print(f"review fallback ON for '{st['project']}' until {st['expires']} ({st['reason']}). "
                   "Every review is provisional and logged for re-review.")
         elif args.cmd == "off":
-            st = turn_off(by=args.by)
-            print(f"review fallback OFF. {st['pending']} review(s) still need the MCP review "
+            st = turn_off(by=args.by, project=args.project)
+            print(f"review fallback OFF for '{st['project']}'. {st['pending']} review(s) still need the MCP review "
                   "(adversary_fallback.py pending).")
         elif args.cmd == "status":
-            st = status()
+            sts = all_status() if args.all else [status(project=args.project)]
             if args.json:
-                print(json.dumps(st, indent=2))
-            elif st.get("active") and st.get("expired"):
-                print(f"EXPIRED since {st.get('expires')}: fallback reviews are refused. "
-                      f"{st['pending']} pending re-review.")
-            elif st.get("active"):
-                print(f"ON until {st.get('expires')} ({st.get('reason')}), set by {st.get('by')}. "
-                      f"{st['pending']} pending re-review.")
-            else:
-                print(f"OFF. {st['pending']} pending re-review.")
+                print(json.dumps(sts if args.all else sts[0], indent=2))
+            for st in ([] if args.json else sts):
+                tag = f"[{st['project']}]"
+                if st.get("active") and st.get("expired"):
+                    print(f"{tag} EXPIRED since {st.get('expires')}: fallback reviews are refused. "
+                          f"{st['pending']} pending re-review.")
+                elif st.get("active"):
+                    print(f"{tag} ON until {st.get('expires')} ({st.get('reason')}), set by {st.get('by')}. "
+                          f"{st['pending']} pending re-review.")
+                else:
+                    print(f"{tag} OFF. {st['pending']} pending re-review.")
+            if args.all and not sts and not args.json:
+                print("no project has used the review fallback")
         elif args.cmd == "review":
             work = Path(args.work_file).read_text(encoding="utf-8") if args.work_file else args.work
             rec = review(domain=args.domain, work=work, artifact=args.artifact, context=args.context,
-                         ticket=args.ticket, agent=args.agent)
+                         ticket=args.ticket, agent=args.agent, project=args.project)
             if args.json:
                 print(json.dumps(rec, indent=2))
             elif rec["veto_hits"]:
@@ -445,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.id} recorded PROVISIONAL {rec['verdict']}. Irreversible steps stay staged "
                   "until the MCP review re-runs.")
         elif args.cmd == "pending":
-            items = pending()
+            items = pending(project="*" if args.all else args.project)
             if args.json:
                 print(json.dumps(items, indent=2))
             elif not items:
@@ -453,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 for r in items:
                     v = r.get("fallback_verdict") or r.get("scan_verdict")
-                    print(f"{r['id']} [{r['domain']}] {r['artifact']} (provisional {v}, {r['ts']})")
+                    print(f"{r['id']} [{r.get('project', 'default')}/{r['domain']}] {r['artifact']} (provisional {v}, {r['ts']})")
         elif args.cmd == "rereviewed":
             rec = rereviewed(args.id, mcp_verdict=args.mcp_verdict, summary=args.summary)
             note = " The MCP review DISAGREES with the fallback: re-open the work." if rec["disagrees_with_fallback"] else ""

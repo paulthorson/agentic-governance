@@ -176,7 +176,9 @@ Domains ship under `adversarial-*/` (UX, engineer, QA, researcher, universal, pr
 - `scripts/macos/` — hardened macOS install: `harden.sh` (installer), `agctl` (operator commands via sudo), `e2e-test.sh` (end-to-end test) ([ADR-0013](docs/adr/0013-macos-hardened-install.md))
 - `scripts/medic.py` — diagnose and repair an install; `--symptom` matches an error to a known cause ([unattended operation](docs/unattended-operation.md))
 - `scripts/decisions.py` + `scripts/morning_brief.py` — decision queue only a human resolves, and the Chief of Staff's morning brief ([ADR-0014](docs/adr/0014-unattended-operation-medic-and-review-fallback.md))
-- `scripts/adversary_fallback.py` — provisional adversary review while the MCP server is unreachable (operator-only, expires)
+- `scripts/adversary_fallback.py` — provisional adversary review while the MCP server is unreachable (operator-only, per project, expires)
+- `scripts/night_shift.py` + `scripts/autonomy.py` — one scheduled tick for a local or Cursor Cloud runner, and autonomy levels with automatic demotion
+- `scripts/commit_policy.py` — whether an agent's commits carry a sign-off, from the operator's answer and the repo's own DCO rules
 - `scripts/validate.py` — structure validator; `git apply --check` on patches requires approval when patches exist
 - `.github/workflows/validate.yml` — validate, tests on Linux and macOS, the hardened install end to end on a real Mac, and gitleaks
 - `scripts/messaging.py` — alerts (network permission + approval)

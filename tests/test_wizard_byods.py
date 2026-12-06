@@ -48,6 +48,8 @@ def _base_answers(**over):
         "research_rounds_without_findings": "3",
         "research_round_budget": "5",
         "irreversible_action_protection": "2",
+        "night_shift_runner": "local",
+        "commit_signoff": "auto",
         "network_permission": "deny",
         "alert_channel": "generic",
         "alert_command": "/tmp/alert.sh",

@@ -80,9 +80,11 @@ Field order is stable.
 | `store.tamper_detected` | chain | `refused` | `reason` |
 | `decision.queued` | `decisions.py` | the decision kind | `decision`, `priority`, `question` |
 | `decision.resolved` | `decisions.py` (human) | `resolved` | `decision`, `priority`, `question` |
-| `adversary.fallback_on` | `adversary_fallback.py` (operator) | `on` | `reason`, `expires` |
-| `adversary.fallback_off` | `adversary_fallback.py` | `off` | `pending_rereview` |
-| `adversary.fallback_review` | `adversary_fallback.py` | `KICK_BACK` / `PROVISIONAL` | `id`, `artifact`, `veto_hits` |
+| `adversary.fallback_on` | `adversary_fallback.py` (operator) | `on` | `project`, `reason`, `expires` |
+| `autonomy.demoted` | `autonomy.py` | the new level | `from`, `to`, `reason` |
+| `autonomy.restored` | `autonomy.py` (human) | the new level | `from`, `to`, `reason`, `by` |
+| `adversary.fallback_off` | `adversary_fallback.py` | `off` | `project`, `pending_rereview` |
+| `adversary.fallback_review` | `adversary_fallback.py` | `KICK_BACK` / `PROVISIONAL` | `id`, `project`, `artifact`, `veto_hits` |
 | `adversary.fallback_verdict` | `adversary_fallback.py` | `PROVISIONAL_<verdict>` | `id`, `summary` |
 | `adversary.fallback_rereviewed` | `adversary_fallback.py` | the MCP verdict | `id`, `fallback_verdict`, `disagrees` |
 | `store.integrity_accepted` | `ticket.py integrity accept` | `accepted` | `by`, `reason`, `problem`, `log_problems`, `state_digest` |

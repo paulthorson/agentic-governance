@@ -810,7 +810,9 @@ A night with no human is only safe if nothing can loop. Unattended runs require:
 - the chain's lease, kick-back, and stall limits (ADR-0010), which already escalate rather than spin
 - the medic running on a schedule (A27), so a broken tool is diagnosed and queued instead of failing silently (A13)
 
-A bot runs unprompted from a schedule only at autonomy Level 3 (A2.1). Nothing starts above Level 2 unless the operator sets it.
+A bot runs unprompted from a schedule only at autonomy Level 3 (A2.1). An install that runs unattended has its operator set the starting level to 3 for every bot, which A2.4 allows when the operator sets it explicitly. The promotion gate (A2.2) then has nothing to do at the start; demotion (A2.3) carries the safety, and since this addendum it is code, not instruction: `scripts/autonomy.py` drops a bot one level when its retry budget runs out or the MCP review overturns a fallback verdict it recorded, the CEO bot demotes for any other failure, a bot below Level 3 does not start from a schedule, and only a human restores a level, with approval and evidence, never above the configured start.
+
+Scheduling is the runtime's: `scripts/night_shift.py` is one tick (chain recovery, the medic in unattended mode, the brief when due), run either by a local scheduler or a local runner agent, or by a scheduled agent in the team's Cursor Cloud project (`night_shift_runner` in the wizard). Cloud runs need `AG_RUNS_DIR` on storage that persists between runs.
 
 ### A25.5 The morning brief
 
@@ -834,9 +836,10 @@ The adversary agents are normally reached through the MCP server. When a client 
 
 ### A26.2 What keeps it honest
 
-- **Off by default, on with an expiry.** Only the operator turns it on, with operator approval, a reason, and at most 14 days. After expiry, fallback reviews are refused, and the medic reports it as an error.
+- **Off by default, on per project, with an expiry.** Each team runs its own install, and one install may serve several client projects. Only the operator turns fallback on, for one project at a time, with operator approval, a reason, and at most 14 days. After expiry, fallback reviews are refused, and the medic reports it as an error.
 - **Every fallback verdict is provisional.** A provisional PASS lets reversible work continue down the chain. Nothing irreversible ships on it; that step is staged and queued until the real review passes.
 - **A veto hit is a veto.** The scan's KICK_BACK cannot be recorded as a PASS. Fallback never clears a veto.
+- **An overturned verdict costs a level.** When the MCP review disagrees with a provisional verdict, the agent that recorded it drops one autonomy level (A2.3).
 - **Every review is a debt.** Each one is logged (`runs/adversary-fallback/bypassed.jsonl` and the event log) as pending re-review. Turning the fallback off does not clear the list. The medic and the morning brief report it until each item has been re-run over MCP and closed with `rereviewed`, which also records whether the MCP review disagreed.
 
 ### A26.3 What is instruction, not code

@@ -10,25 +10,36 @@ What still waits for you, every time: clearing a veto, anything on the mandatory
 
 ## Before the first unattended night
 
-1. Run the setup wizard and answer quiet hours, the quiet-hours P0 behavior, and the retry budget. The medic warns if any is missing.
-2. Set the autonomy level for each bot that should start from a schedule to Level 3 (A2.1). Nothing starts above Level 2 unless you set it.
+Each team runs its own install, so each team does this once.
+
+1. Run the setup wizard and answer quiet hours, the quiet-hours P0 behavior, the retry budget, the night-shift runner (`local` or `cursor-cloud`), and commit sign-off (`auto`, `always`, or `never`). The medic warns if any is missing.
+2. Set the starting autonomy level to 3 in the wizard. Only a Level 3 bot may start from a schedule (A2.1); the framework default is 1, so this is a deliberate operator choice.
 3. Run `python3 scripts/medic.py` and clear every error.
-4. Give your runtime's scheduler the three jobs below.
+4. Schedule the night shift (below).
 
-## What to schedule
+## The night shift
 
-The framework provides what each run calls; your runtime (cron, a background agent, its own scheduler) provides the clock.
+One command does every scheduled job, wherever it runs:
 
 ```bash
-# every 30 minutes: release expired claims, escalate stuck tickets, flag stalls
-python3 scripts/ticket.py recover
-# every hour: diagnose the install; approval-gated repairs are queued, never attempted, at night
-python3 scripts/medic.py --fix --unattended --json > /dev/null
-# every 15 minutes: writes the brief once, after quiet hours end
-python3 scripts/morning_brief.py --if-due
+python3 scripts/night_shift.py                   # one tick: recover stuck tickets, medic, brief when due
+python3 scripts/night_shift.py --print-schedule  # how to schedule it for your configured runner
 ```
 
-Your agents themselves run on whatever loop your runtime gives them. The harness text tells each role what to do at a gate.
+- **Local** (a runner on the operator's machine, or a local runner agent): cron or launchd calls it every 15 to 30 minutes. `--print-schedule` prints the crontab line with your paths.
+- **Cursor Cloud** (no local runner): a scheduled agent in the team's Cursor Cloud project runs it first thing each session, then checks its own level with `autonomy.py may-run`. Cloud workspaces are usually fresh each run, so make `runs/` a symlink to storage that persists (or set `AG_RUNS_DIR` when the MCP server doesn't run in that workspace), or the queue, tickets, and autonomy log reset every night. The medic warns when neither is set up.
+
+The tick never starts agents. Your runtime starts them; each one checks `python3 scripts/autonomy.py may-run <agent>` first and stands down below Level 3.
+
+## Autonomy: everyone starts at 3, failure costs a level
+
+- A bot that fails at its level drops one level, with no human decision (A2.3). This happens automatically when its retry budget runs out (`decisions.py add --kind retry_exhausted --agent ...`) and when the MCP review overturns a fallback verdict it recorded. The CEO bot demotes for any other failure with `autonomy.py demote`.
+- Below Level 3, a bot does not start from a schedule. The morning brief lists every demoted bot.
+- Only a human gives a level back, with approval and the evidence: `python3 scripts/autonomy.py restore <agent> --to 3 --by "<you>" --reason "<evidence>"`. A restore never goes above the wizard's starting level.
+
+## Commit sign-off
+
+Before an agent commits, it runs `python3 scripts/commit_policy.py --repo <repo>`. With `auto`, it signs off only where that repo's own rules ask for it (a DCO bot config, a DCO file, or contributing docs that ask for `Signed-off-by`). `always` and `never` override the repo. A sign-off certifies the Developer Certificate of Origin for the person whose git identity is on the commit, so the wizard answer is that person's choice.
 
 ## The decision queue
 
@@ -73,11 +84,12 @@ Some causes are outside the machine. A client admin policy that blocks the MCP s
 
 ## The review fallback
 
-For when the adversary MCP server can't be reached.
+For when the adversary MCP server can't be reached. It is switched per project: one install can serve several client projects (for example several Cursor projects), and the human turns fallback on for exactly the ones that can't reach the server. Each project's agents run with `AG_PROJECT=<project name>` set, or pass `--project`.
 
 ```bash
-# operator, once, with approval; at most 14 days
-python3 scripts/adversary_fallback.py on --reason "client policy blocks the MCP server" --by "Your Name" --days 7
+# operator, per project, with approval; at most 14 days
+python3 scripts/adversary_fallback.py on --project checkout-web --reason "client policy blocks the MCP server" --by "Your Name" --days 7
+python3 scripts/adversary_fallback.py status --all
 
 # reviewer agent, per review
 python3 scripts/adversary_fallback.py review --domain ux --work-file draft.md --artifact "T-12 checkout copy" --ticket T-12
@@ -86,12 +98,12 @@ python3 scripts/adversary_fallback.py review --domain ux --work-file draft.md --
 #      in a separate reviewer context against it, then:
 python3 scripts/adversary_fallback.py record FB-3 --verdict PASS --summary "critic and cx advocate allow"
 
-# once the server is back
-python3 scripts/adversary_fallback.py off
-python3 scripts/adversary_fallback.py pending
+# once the server is back for that project
+python3 scripts/adversary_fallback.py off --project checkout-web
+python3 scripts/adversary_fallback.py pending --project checkout-web
 python3 scripts/adversary_fallback.py rereviewed FB-3 --mcp-verdict PASS
 ```
 
-Every fallback verdict is provisional. Reversible work moves on; irreversible steps stay staged until the MCP review passes. Turning fallback off does not forget the re-review list.
+Every fallback verdict is provisional. Reversible work moves on; irreversible steps stay staged until the MCP review passes. Turning fallback off does not forget the re-review list. If the MCP review disagrees with a provisional verdict, the agent that recorded it drops one autonomy level.
 
 Chain operations do not need the MCP server: `scripts/ticket.py` claims, submits, and records verdicts directly, with the same rules.
