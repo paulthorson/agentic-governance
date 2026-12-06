@@ -51,6 +51,21 @@ Use the governance server to run a review of this work in the engineer domain:
 Run the setup wizard to declare your roster and reconcile existing instructions. See
 [BYOA](byoa.md) for the full walkthrough.
 
+## If it doesn't connect
+
+Run the medic from the framework checkout, pointing it at the project that holds `.cursor/mcp.json`:
+
+```bash
+python3 scripts/medic.py --project /path/to/your/project
+python3 scripts/medic.py --symptom "<the exact message Cursor shows>"
+```
+
+Common causes it names:
+
+- **The placeholder path is still in `mcp.json`.** `--fix` rewrites it with operator approval and keeps a backup.
+- **Cursor can't find `uv`.** Apps launched from the dock often don't get your terminal's PATH. Use the absolute path from `which uv`.
+- **The server is blocked by a team or organization admin policy** (for example an MCP allow list). Nothing on your machine can change that: a Cursor admin adds the server, using the same command and arguments as your `mcp.json`. Until then, the operator can turn on the review fallback so reviews keep running ([unattended operation](../unattended-operation.md#the-review-fallback)).
+
 ## Notes
 
 - Cursor also loads the framework's flat agents/skills from `~/.cursor/agents` and

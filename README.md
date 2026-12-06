@@ -160,6 +160,7 @@ Domains ship under `adversarial-*/` (UX, engineer, QA, researcher, universal, pr
 | [`docs/spec-addendum-01.md`](docs/spec-addendum-01.md) | Addendum |
 | [`docs/deployment.md`](docs/deployment.md) | Remote MCP |
 | [`docs/deployment-hardened.md`](docs/deployment-hardened.md) | Running the framework as its own OS user (macOS script, Linux steps) |
+| [`docs/unattended-operation.md`](docs/unattended-operation.md) | Working through quiet hours, the morning brief, the medic, the review fallback |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release history |
 | [`docs/adr/`](docs/adr/) | Architecture decisions |
 | [`SECURITY.md`](SECURITY.md) | Reporting + security model (honest) |
@@ -173,6 +174,9 @@ Domains ship under `adversarial-*/` (UX, engineer, QA, researcher, universal, pr
 - `scripts/identity.py` + `scripts/integrity.py` — agent registry and tamper detection; `ticket.py doctor` reports what is enforced on your install ([ADR-0011](docs/adr/0011-verified-agent-identity.md), [ADR-0012](docs/adr/0012-tamper-detection.md))
 - `scripts/events.py` — append-only event log ([schema](scripts/events.schema.md), [ADR-0009](docs/adr/0009-event-log-and-close-gate.md))
 - `scripts/macos/` — hardened macOS install: `harden.sh` (installer), `agctl` (operator commands via sudo), `e2e-test.sh` (end-to-end test) ([ADR-0013](docs/adr/0013-macos-hardened-install.md))
+- `scripts/medic.py` — diagnose and repair an install; `--symptom` matches an error to a known cause ([unattended operation](docs/unattended-operation.md))
+- `scripts/decisions.py` + `scripts/morning_brief.py` — decision queue only a human resolves, and the Chief of Staff's morning brief ([ADR-0014](docs/adr/0014-unattended-operation-medic-and-review-fallback.md))
+- `scripts/adversary_fallback.py` — provisional adversary review while the MCP server is unreachable (operator-only, expires)
 - `scripts/validate.py` — structure validator; `git apply --check` on patches requires approval when patches exist
 - `.github/workflows/validate.yml` — validate, tests on Linux and macOS, the hardened install end to end on a real Mac, and gitleaks
 - `scripts/messaging.py` — alerts (network permission + approval)

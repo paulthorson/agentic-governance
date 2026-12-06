@@ -9,6 +9,20 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Medic (`scripts/medic.py`, `harnesses/medic.md`).** Diagnoses a broken install with a fixed
+  check list and fix hints, matches a pasted error against known causes (`--symptom`), applies
+  safe in-repo repairs with backups (`--fix`), and gates outside-repo and install repairs behind
+  operator approval. Read-only `--lint`; `--json` report at `runs/medic/last-report.json`.
+- **Review fallback (`scripts/adversary_fallback.py`).** Keeps adversary review running from the
+  repo files when the MCP server can't be reached. Operator-only, expires in at most 14 days,
+  every verdict provisional, a veto hit can't be passed, every review logged until it is
+  re-run over MCP. Spec A26.
+- **Unattended operation.** `scripts/decisions.py` (a decision queue only a human can resolve),
+  `scripts/morning_brief.py` (the Chief of Staff's brief), "a stop is not a wait" in the producing
+  harnesses, an unattended-operation section in the CEO harness, and the morning brief in the
+  Chief of Staff harness. Spec A25, A27; [ADR-0014](docs/adr/0014-unattended-operation-medic-and-review-fallback.md);
+  runbook in [`docs/unattended-operation.md`](docs/unattended-operation.md).
+
 - **MCP failure isolation proof.** `scripts/mcp_isolation_proof.py` brings an MCP server up
   through the real host config, kills or wedges it, and reports whether a dead server stays
   isolated while its siblings keep answering. Results table and how to read each row:
@@ -19,6 +33,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The veto list moved to `mcp/adversarial_mcp/veto_terms.py`** (standard library only) so the
+  server and the review fallback scan with one list. `server.py` re-exports the same names.
 - **Every adversary brief now requires a proposed alternative.** Each finding must carry a
   concrete better solution; a finding with no proposed alternative is incomplete and is sent
   back. Applied across all four adversarial skills (UX, QA, Engineer, Researcher).

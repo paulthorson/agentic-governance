@@ -90,6 +90,16 @@ Two bots rejecting the same artifact back and forth is the most likely source of
 
 On a kill: halt the loop, log it to the ledger, and escalate the underlying disagreement to the human. A killed loop is a signal that a rule or an artifact format is ambiguous.
 
+## Unattended operation
+
+During quiet hours, or in any run with no human available, "go to the human" means "queue it for the human." Nothing on the mandatory list above changes; only the delivery does (A25).
+
+- Queue every mandatory escalation with `scripts/decisions.py add`, decision-ready: one-line question, labeled options, your recommendation where a recommendation is allowed (never on a veto), and what approving does. Then route the team to the next ticket. A queued decision blocks its own ticket, not the team.
+- A P0 follows the configured quiet-hours P0 behavior: `interrupt` pages through the alert channel, `defer` puts it at the head of the morning brief.
+- A retry budget that runs out (A3) is queued as `retry_exhausted` with its failure record. The ticket does not get another attempt overnight.
+- If the adversary MCP server is unreachable and the operator has not turned on the review fallback, queue one `escalation` asking whether to turn it on, and route only work that needs no review until morning.
+- Ask the medic to run when any role reports that a tool, a client, or the MCP server stopped working.
+
 ## Stop conditions
 
 - If the budget model is unknown or the config is incomplete, stop and run the setup wizard.

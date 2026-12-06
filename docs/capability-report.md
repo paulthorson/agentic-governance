@@ -33,6 +33,9 @@ or gates is enforcement.
 | `paperclipai` subprocess gated? | **YES** | `scripts/stuck-review-watchdog.py:116–121` (`require_approval` at `:119`) |
 | Ollama `urlopen` gated? | **YES** | `server.py:445–450` |
 | Outside-repo `calibration-report --output` gated? | **YES** | `scripts/calibration-report.py:100–119` `emit()` (`require_approval` at `:119`) |
+| Medic outside-repo and install repairs gated? | **YES** (`medic_set_directory`, `medic_absolute_command`, `medic_uv_sync`) | `scripts/medic.py` `apply_repairs`; `tests/test_unattended_ops.py::TestMedic` |
+| Resolving a queued decision gated? | **YES** (`decision_resolve`, one-shot) | `scripts/decisions.py` `resolve`; `tests/test_unattended_ops.py::TestDecisionQueue` |
+| Turning on the review fallback gated? | **YES** (`adversary_fallback_on`, one-shot, max 14 days) | `scripts/adversary_fallback.py` `turn_on`; `tests/test_unattended_ops.py::TestReviewFallback` |
 | Own-dir writes (`runs/`, `config/`, plugins) gated? | **NO** | By design — reversible / expected |
 | Dashboard admin gated by this helper? | **NO** — separate localhost Host gate in dashboard middleware | `dashboard/src/middleware.ts`; `dashboard/src/lib/admin-access.ts` |
 | Arbitrary agent shells outside these scripts gated? | **NO** | Unchecked |
@@ -150,7 +153,10 @@ Governance **does** mean (what code/docs actually provide): role harnesses and c
 | Veto clear / escalation resolve / close override | **Code** (approval) | `scripts/ticket.py` + `approval.py`; not exposed over MCP |
 | Lost-update protection on shared ledgers | **Code** | `scripts/events.py` `file_lock` |
 | CEO pacing / halt language | **Instruction** | harness/spec |
-| Veto scan (Rule 1 first pass) | **Code**, fixed term and pattern match only; a harm described without a listed term passes as `REVIEW_REQUIRED` | `server.py` `VETO_KEYWORDS`, `VETO_PATTERNS`, `_veto_hits` |
+| Veto scan (Rule 1 first pass) | **Code**, fixed term and pattern match only; a harm described without a listed term passes as `REVIEW_REQUIRED` | `veto_terms.py` `VETO_KEYWORDS`, `VETO_PATTERNS`, `veto_hits` (re-exported by `server.py`) |
+| Review fallback: same scan, expiry, no PASS on a veto hit, re-review ledger | **Code** | `scripts/adversary_fallback.py`; `tests/test_unattended_ops.py::TestReviewFallback` |
+| Review fallback: blind review, separate reviewer context | **Instruction** | `harnesses/*.md`, spec A26 |
+| No bot waits on a human during quiet hours (A25) | **Instruction**, backed by a code queue that only a human can resolve | harnesses; `scripts/decisions.py` |
 | Blind review / human-only veto clear / append-only | **Instruction + process** | constitutions, SECURITY model text |
 | Irreversible-action levels 1–3 from wizard | **Config recorded; not fully enforced for all agent actions** | wizard writes level; only listed script sites checkpointed |
 
@@ -305,3 +311,21 @@ Unchecked (document in SECURITY): dashboard OAuth deploy surface; agent runtimes
 | Does a reviewer see the worker's summary or earlier verdicts? | **NO** in review claims and `ticket_list` | `tests/test_chain.py::DeliverableTest::test_review_claim_is_blind` |
 | Can a reviewer find earlier verdict reasons through `query_verdicts`? | **NO** for chain verdicts (reasons omitted). The event log still holds them for operators. | `tests/test_chain.py::DeliverableTest::test_query_verdicts_hides_chain_reasons` |
 | Can an agent overturn a precedent over MCP? | **NO** without operator approval | `tests/test_events.py::ServerVerdictEventTest` |
+
+---
+
+## 12.18 Unattended operation, the medic, and the review fallback (ADR-0014)
+
+| Question | Answer | Cite |
+|---|---|---|
+| Can an agent answer its own queued decision? | **NO** without operator approval | `tests/test_unattended_ops.py::TestDecisionQueue::test_agent_queues_but_cannot_resolve` |
+| Can an agent turn on the review fallback? | **NO** without operator approval, and never for more than 14 days | `tests/test_unattended_ops.py::TestReviewFallback::test_turning_on_needs_approval_and_an_expiry` |
+| Does an expired fallback keep reviewing? | **NO**, reviews are refused and the medic reports an error | `tests/test_unattended_ops.py::TestReviewFallback::test_expired_fallback_refuses` |
+| Can a fallback review PASS work that hit a veto term? | **NO** | `tests/test_unattended_ops.py::TestReviewFallback::test_veto_hit_kicks_back_and_cannot_be_passed` |
+| Do the fallback and the MCP server scan with the same list? | **YES**, one module | `tests/test_unattended_ops.py::TestVetoParity` |
+| Does turning the fallback off clear the re-review list? | **NO** | `tests/test_unattended_ops.py::TestReviewFallback::test_provisional_review_is_logged_until_rereviewed` |
+| Does the medic rewrite a client's `mcp.json` without approval? | **NO**; with approval it backs the file up first | `tests/test_unattended_ops.py::TestMedic::test_outside_repair_needs_approval_then_backs_up` |
+| Does an unattended medic run apply approval-gated repairs? | **NO**, it queues them, even when approval is present | `tests/test_unattended_ops.py::TestMedic::test_unattended_queues_instead_of_repairing` |
+| Can the medic see a client admin policy that blocks the MCP server? | **NO**; it says so and matches the symptom when you paste the message | `scripts/medic.py` `KNOWN_ISSUES` |
+| Does the framework schedule agents? | **NO**; the runtime's scheduler does. The framework supplies what each run calls. | `docs/unattended-operation.md` |
+| Do agents actually keep working at a gate? | **Instruction** (harness text). A runtime that ignores its harness can still wait or stop. | `harnesses/*.md`, spec A25 |

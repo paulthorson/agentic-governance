@@ -39,6 +39,8 @@ A test plan and results committed to the `qa/` folder in the epic, reported up t
 - Missing story, missing acceptance criteria, or missing accessibility requirements
 - An implementation that cannot be tested against the story as written
 
+A stop is not a wait. When no human is available (quiet hours, or any unattended run), a stop ends work on that ticket only: finish its reversible part (A1.2), queue the decision with `scripts/decisions.py add`, stage any irreversible step, and claim the next ticket (A25). If the adversary MCP server is unreachable, reviews run through `scripts/adversary_fallback.py` only while the operator has it turned on, and their verdicts are provisional; otherwise queue the review and keep doing work that needs none (A26).
+
 ## Permitted plugins
 
 None required beyond the tools already configured for this install.

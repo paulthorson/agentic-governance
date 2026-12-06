@@ -766,3 +766,105 @@ Skipping the chain is skipping the deliberation, not the guardrails.
 ### A15.3 Who decides
 
 The CEO bot routes work as small, and records the call. If an adversary or the operator disagrees, that judgment is escalated like any other, and repeated disagreement about what counts as small is a rule problem heading for rule-on-trial rather than a series of individual disputes.
+
+---
+
+## A25. Unattended operation: no bot waits on a human
+
+**Lands in:** Section 10, as 10.13, and Section 13 (quiet hours). Extends A1, A3, and A13.
+
+Quiet hours already say when the human is unavailable, and Section 13 queues escalations for them. What the spec did not say is what the rest of the system does in the meantime. Read literally, a bot that hits a mandatory escalation at 1 a.m. stops, and if every ticket on a team is behind a gate, the team stops until morning.
+
+The rule: **a stop is not a wait.** A gate stops the ticket it is on, never the team and never the night.
+
+### A25.1 What a bot does at a gate when no human is available
+
+1. Finish every reversible step on the ticket (A1.2).
+2. Stage the irreversible step and describe exactly what approving it would do.
+3. Queue one decision-ready item with `scripts/decisions.py add`: a one-line question, labeled options, the recommended option and why, what approving does, and what it blocks. A veto carries no recommendation; that judgment is the human's.
+4. Take the next piece of work.
+
+The decision queue refuses to resolve an item without operator approval, so a bot can ask but cannot answer itself.
+
+### A25.2 What still needs a human, and what does not
+
+Unattended operation removes the wait, not the human. These still need a human, and are queued rather than done:
+
+- clearing any veto (Rule 1 of every domain constitution; absolute)
+- every item on the mandatory escalation list (10.3)
+- every irreversible action in A1.1
+- every operator-approval checkpoint (`approval.py`)
+- changes to the constitution, a harness, or config
+
+Everything else proceeds: research, drafting, implementation on branches, tests, reviews, kick-backs, and the routing between them.
+
+### A25.3 Major events
+
+Some things should not sit in a queue until morning. A major event is any of: a suspected credential or data leak, a tamper report from the integrity check, a production-facing failure, the framework-unit spend cap reached, or a review fallback that expired mid-run. Queue it with `--kind major_event --priority P0`. The configured quiet-hours P0 behavior decides the rest: `interrupt` pages the human through the alert channel (which keeps its own network and approval gates), `defer` puts it first in the morning brief.
+
+### A25.4 Bounds that make a night safe
+
+A night with no human is only safe if nothing can loop. Unattended runs require:
+
+- a declared retry budget (A3); exhausting it queues `retry_exhausted` and the ticket gets no further attempt that night
+- the chain's lease, kick-back, and stall limits (ADR-0010), which already escalate rather than spin
+- the medic running on a schedule (A27), so a broken tool is diagnosed and queued instead of failing silently (A13)
+
+A bot runs unprompted from a schedule only at autonomy Level 3 (A2.1). Nothing starts above Level 2 unless the operator sets it.
+
+### A25.5 The morning brief
+
+When quiet hours end, the Chief of Staff runs `scripts/morning_brief.py`. It lists every open decision as an action item, every blocked or escalated ticket nobody queued, what finished and what moved overnight, provisional reviews waiting for the MCP review, and the medic's findings. The Chief of Staff merges duplicates and orders by consequence; it never drops an item or answers one.
+
+### A25.6 Where "zero intervention" and the vetoes meet
+
+An operator may want agents to work through the night with zero human intervention. The framework delivers that for the work and keeps the gates: zero intervention means no bot waits on a human overnight. Vetoes stay absolute and irreversible actions stay staged, and both arrive as action items in the morning brief instead of as stalls in the night.
+
+---
+
+## A26. Degraded review: the adversary fallback
+
+**Lands in:** Section 12, as 12.x. Amends A1.4 only in what "review" means while the MCP server is down.
+
+The adversary agents are normally reached through the MCP server. When a client cannot reach it (an admin policy blocks the server, it fails to start, a dependency is missing), there are two bad options: stop all review, or skip it. The fallback is the third.
+
+### A26.1 What it is
+
+`scripts/adversary_fallback.py` runs the same review from the repo files: the same veto scan (one list, `mcp/adversarial_mcp/veto_terms.py`, shared with the server), the same constitution, and the same adversary agent definitions. The reviewing agent runs the adversaries in a context separate from the one that produced the work, against a prompt that carries the work and neutral facts only.
+
+### A26.2 What keeps it honest
+
+- **Off by default, on with an expiry.** Only the operator turns it on, with operator approval, a reason, and at most 14 days. After expiry, fallback reviews are refused, and the medic reports it as an error.
+- **Every fallback verdict is provisional.** A provisional PASS lets reversible work continue down the chain. Nothing irreversible ships on it; that step is staged and queued until the real review passes.
+- **A veto hit is a veto.** The scan's KICK_BACK cannot be recorded as a PASS. Fallback never clears a veto.
+- **Every review is a debt.** Each one is logged (`runs/adversary-fallback/bypassed.jsonl` and the event log) as pending re-review. Turning the fallback off does not clear the list. The medic and the morning brief report it until each item has been re-run over MCP and closed with `rereviewed`, which also records whether the MCP review disagreed.
+
+### A26.3 What is instruction, not code
+
+Blind review in fallback is instruction, exactly as it is for MCP reviews outside the ticket chain. Running the adversaries in a separate reviewer context is instruction. The scan, the expiry, the approval to turn it on, the refusal to PASS a veto hit, and the re-review ledger are code.
+
+---
+
+## A27. The Medic role
+
+**Lands in:** Section 5, as a support role beside the producing chain. Harness: `harnesses/medic.md`.
+
+Installs break in ordinary ways: a placeholder path left in a client's `mcp.json`, a desktop app that can't see `uv` on its PATH, a system Python too old to run the server, an admin policy that blocks the server outright. Each one looks, to the team, like "the framework doesn't work." The medic turns that into a named cause and a named owner.
+
+### A27.1 What it does
+
+`scripts/medic.py` runs a fixed list of checks (environment, repo layout, generated layers, MCP dependencies, client wiring, setup answers, integrity, review-fallback state, decision queue) and reports each finding with a severity and a fix hint. `--symptom` matches a pasted error message against known causes. `--lint` is read-only. `--json` is for other tools; the morning brief reads its last report.
+
+### A27.2 What it may repair
+
+Three scopes, from safest:
+
+1. **repo**: inside the checkout, reversible, never governance law (create `runs/`, rebuild the generated flat layer). Applied by `--fix`, with a backup of anything replaced.
+2. **outside**: a file outside the checkout, such as a client's `mcp.json`. Needs operator approval; backed up first.
+3. **install**: a package install that reaches the network. Needs operator approval.
+
+During quiet hours, or with `--unattended`, the medic never attempts an approval-gated repair. It queues it as a `repair` decision for the morning brief.
+
+### A27.3 What it never does
+
+It never edits the constitution, a harness, config, or a ledger; never accepts tampered state; never turns on the review fallback; and never changes a client's admin policy. Where the cause is outside the machine, the medic names who has to act and stops.
