@@ -394,6 +394,17 @@ WIZARD_FLOW: list[dict[str, Any]] = [
         "question": "For actions that can't be undone (sending, publishing, deleting, spending money), what protection level should config record? (1 = intent: agents should not reach them; 2 = intent: a human must approve; 3 = intent: agents are told to be careful but can do them). This answer is written to config only — it is not a full technical wall. Only listed script/MCP sites with approval or network gates enforce anything in code; other agent runtimes remain unchecked.",
         "options": None,
     },
+    # --- Unattended operation (A25) and commit sign-off ---
+    {
+        "id": "night_shift_runner",
+        "question": "Where should scheduled overnight jobs run? 'local' = a runner on your own machine (cron, launchd, or a local runner agent); 'cursor-cloud' = a scheduled agent in the team's Cursor Cloud project. Both call scripts/night_shift.py.",
+        "options": ["local", "cursor-cloud"],
+    },
+    {
+        "id": "commit_signoff",
+        "question": "Should agents add a sign-off line (git commit -s) to their commits? 'auto' = only in repos whose own rules ask for one (a DCO); 'always'; 'never'. A sign-off certifies the Developer Certificate of Origin for the person whose git identity is on the commit.",
+        "options": ["auto", "always", "never"],
+    },
     # --- Network permission (explicit; UNKNOWN = no egress) ---
     {
         "id": "network_permission",
@@ -1135,6 +1146,12 @@ def _write_setup(repo_root: Path, answers: dict[str, Any]) -> Path:
         "## Irreversible action protection (A14)",
         f"- per action class: {answers.get('irreversible_action_protection', '') or '(unset)'}",
         "- config-recorded intent only — not a full technical wall; see approval/network gates for code enforcement",
+        "",
+        "## Unattended operation",
+        f"- runner: {answers.get('night_shift_runner', '') or '(unset)'}",
+        "",
+        "## Commit sign-off",
+        f"- policy: {answers.get('commit_signoff', '') or '(unset)'}",
         "",
         "## Network permission",
         f"- {answers.get('network_permission', '') or '(unset)'}",
